@@ -134,6 +134,7 @@ type Model struct {
 	syncOut  *SyncOut                            // the program's output, whose lock the background query is written under; nil: no lock
 	bg       bgCapture                           // the focus-time background query and its reply
 	open     func(string) error                  // nil: the system opener (tests fake it)
+	notifyTo io.Writer                           // where SSH notifications go; nil: stdout (tests fake it)
 	sampler  func() func(pid int) []session.Proc // nil: a ps sampler per agent view (tests fake it)
 
 	sess       *session.Manager

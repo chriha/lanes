@@ -1,11 +1,30 @@
 package ui
 
 import (
+	"io"
 	"net/url"
 	"os/exec"
 	"runtime"
 	"strings"
 )
+
+// notify raises a notification: an escape sequence to the local terminal over SSH, else a desktop
+// notification. A write failure becomes an error notice.
+func (m *Model) notify(title, body string) {
+	sent, err := notifyRemote(m.env, m.notifyTo, title, body)
+	switch {
+	case err != nil:
+		m.say(lvErr, "notify: "+err.Error())
+	case !sent:
+		notify(title, body)
+	}
+}
+
+// notifyRemote writes the notification as an escape sequence to w (stdout when nil) when env describes an SSH
+// login, and reports whether it did; without SSH it writes nothing.
+func notifyRemote(env func(string) string, w io.Writer, title, body string) (bool, error) {
+	return false, nil // stub
+}
 
 // notify raises a desktop notification; best effort, never blocks the UI.
 func notify(title, body string) {

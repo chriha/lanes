@@ -1048,13 +1048,13 @@ func (m *Model) itemOf(key string) (item.Item, bool) {
 func (m *Model) maybeNotify(prev, cur session.Info) {
 	switch {
 	case !prev.Dead && cur.Dead && cur.Exit == 0:
-		notify(app.Name+": "+cur.Action+" finished", m.itemLabel(cur.ItemKey))
+		m.notify(app.Name+": "+cur.Action+" finished", m.itemLabel(cur.ItemKey))
 	case !prev.Dead && cur.Dead:
-		notify(fmt.Sprintf("%s: %s failed (%d)", app.Name, cur.Action, cur.Exit), m.itemLabel(cur.ItemKey))
+		m.notify(fmt.Sprintf("%s: %s failed (%d)", app.Name, cur.Action, cur.Exit), m.itemLabel(cur.ItemKey))
 	case prev.Claude != cur.Claude && cur.Claude == "asking":
-		notify(app.Name+": "+cur.Action+" has a question", m.itemLabel(cur.ItemKey))
+		m.notify(app.Name+": "+cur.Action+" has a question", m.itemLabel(cur.ItemKey))
 	case prev.Claude != cur.Claude && cur.Claude == "waiting":
-		notify(app.Name+": "+cur.Action+" is waiting for you", m.itemLabel(cur.ItemKey))
+		m.notify(app.Name+": "+cur.Action+" is waiting for you", m.itemLabel(cur.ItemKey))
 	}
 }
 

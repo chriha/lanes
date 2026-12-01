@@ -145,7 +145,9 @@ func TestSSHSequencesGoThroughTheProgramOutput(t *testing.T) {
 	m.syncOut = &SyncOut{dst: &out}
 	m.getenv = envMap(map[string]string{"SSH_CONNECTION": "x"})
 	m.notify("T", "B")
-	m.copy("hi")
+	if err := m.copy("hi"); err != nil {
+		t.Fatal(err)
+	}
 	want := oscNotify("T", "B", false) + "\x1b]52;c;aGk=\a"
 	if out.String() != want {
 		t.Errorf("wrote %q, want %q", out.String(), want)

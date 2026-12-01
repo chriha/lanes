@@ -3,6 +3,8 @@ package ui
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -10,6 +12,7 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/chriha/lanes/internal/app"
 	"github.com/chriha/lanes/internal/filter"
 	"github.com/chriha/lanes/internal/history"
 	"github.com/chriha/lanes/internal/item"
@@ -511,5 +514,146 @@ func TestItemPreviewKeepsTailWithManySessions(t *testing.T) {
 	lines := itemPreviewLines(t, m, sessPeekMsg{name: "a~1", out: []string{"tail"}})
 	if got := strings.TrimSpace(lines[previewH-previewH/2]); got != "output      tail" {
 		t.Errorf("line %d = %q, want the output:\n%s", previewH-previewH/2, got, strings.Join(lines, "\n"))
+	}
+}
+
+// summaryLine is the item preview's "summary" line after the cursor item's summary session was read, or "".
+func summaryLine(t *testing.T, m *Model, text string) string {
+	t.Helper()
+	m.preview_ = true
+	if text != "" {
+		s, ok := m.summaryTarget(m.items()[0])
+		if ok {
+			m.Update(summaryMsg{s.Name, summaryKey(s), text})
+		}
+	}
+	for _, l := range strings.Split(ansi.Strip(m.preview()), "\n") {
+		if rest, ok := strings.CutPrefix(strings.TrimSpace(l), "summary"); ok {
+			return strings.TrimSpace(rest)
+		}
+	}
+	return ""
+}
+
+func TestItemPreviewSummaryPerState(t *testing.T) {
+	now := time.Now()
+	tests := []struct {
+		name string
+		info session.Info
+		want string
+	}{
+		{"waiting", session.Info{Name: "fix~1", Action: "fix", ItemKey: "1", Created: now, Claude: "waiting"}, "approved, 2 nits"},
+		{"asking", session.Info{Name: "fix~1", Action: "fix", ItemKey: "1", Created: now, Claude: "asking"}, "approved, 2 nits"},
+		{"finished", session.Info{Name: "fix~1", Action: "fix", ItemKey: "1", Created: now, Dead: true}, "approved, 2 nits"},
+		{"working", session.Info{Name: "fix~1", Action: "fix", ItemKey: "1", Created: now, Claude: "working"}, ""},
+		{"background", session.Info{Name: "fix~1", Action: "fix", ItemKey: "1", Created: now, Claude: "background"}, ""},
+		{"no Claude status", session.Info{Name: "fix~1", Action: "fix", ItemKey: "1", Created: now}, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := sessModel(t, tt.info)
+			m.sessByItem["1"] = []session.Info{tt.info}
+			if got := summaryLine(t, m, "approved, 2 nits"); got != tt.want {
+				t.Errorf("summary line = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestItemPreviewSummaryGoesStaleOnStateChange(t *testing.T) {
+	now := time.Now()
+	waiting := session.Info{Name: "fix~1", Action: "fix", ItemKey: "1", Created: now, Claude: "waiting", Since: now}
+	m := sessModel(t, waiting)
+	m.sessByItem["1"] = []session.Info{waiting}
+	if got := summaryLine(t, m, "first turn"); got != "first turn" {
+		t.Fatalf("summary line = %q, want the read text", got)
+	}
+	// the hooks moved the session on: the text read for the earlier state must not show
+	next := waiting
+	next.Since = now.Add(time.Minute)
+	m.sessByItem["1"] = []session.Info{next}
+	if got := summaryLine(t, m, ""); got != "" {
+		t.Errorf("summary line = %q after a state change, want none", got)
+	}
+}
+
+func TestPollSummary(t *testing.T) {
+	now := time.Now()
+	waiting := session.Info{Name: "fix~1", Action: "fix", ItemKey: "1", Created: now, Claude: "waiting", Since: now}
+	transcript := func(t *testing.T, name string) {
+		t.Helper()
+		path := filepath.Join(t.TempDir(), "t.jsonl")
+		line := `{"type":"assistant","timestamp":"` + now.Add(time.Second).UTC().Format(time.RFC3339Nano) +
+			`","message":{"role":"assistant","content":[{"type":"text","text":"all good"}]}}` + "\n"
+		if err := os.WriteFile(path, []byte(line), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		dir := filepath.Join(app.StateDir(), "sessions")
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		ids := `{"session_id":"s","transcript_path":"` + path + `"}`
+		if err := os.WriteFile(filepath.Join(dir, name+".claude.json"), []byte(ids), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tests := []struct {
+		name    string
+		preview bool
+		info    session.Info
+		seen    bool // a read for the session's current state is already in
+		busy    bool
+		want    bool
+	}{
+		{"new state", true, waiting, false, false, true},
+		{"already read", true, waiting, true, false, false},
+		{"read in flight", true, waiting, false, true, false},
+		{"preview closed", false, waiting, false, false, false},
+		{"working", true, session.Info{Name: "fix~1", ItemKey: "1", Claude: "working"}, false, false, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := sessModel(t, tt.info)
+			transcript(t, tt.info.Name)
+			m.sessByItem["1"] = []session.Info{tt.info}
+			m.preview_, m.summing = tt.preview, tt.busy
+			if tt.seen {
+				m.onSummary(summaryMsg{tt.info.Name, summaryKey(tt.info), "x"})
+			}
+			cmd := m.pollSummary()
+			if (cmd != nil) != tt.want {
+				t.Fatalf("pollSummary() != nil = %v, want %v", cmd != nil, tt.want)
+			}
+			if cmd == nil {
+				return
+			}
+			msg, ok := cmd().(summaryMsg)
+			if !ok || msg.text != "all good" || msg.key != summaryKey(tt.info) {
+				t.Errorf("read = %+v, want the transcript's text for the session's state", msg)
+			}
+			if m.pollSummary() != nil {
+				t.Error("a second pollSummary started while the first is in flight")
+			}
+		})
+	}
+}
+
+func TestPollSummaryRetriesEmptyReads(t *testing.T) {
+	now := time.Now()
+	info := session.Info{Name: "fix~1", Action: "fix", ItemKey: "1", Created: now, Claude: "waiting", Since: now}
+	m := sessModel(t, info)
+	m.sessByItem["1"] = []session.Info{info}
+	m.preview_ = true
+	reads := 0
+	for i := 0; i < 10; i++ {
+		cmd := m.pollSummary()
+		if cmd == nil {
+			break
+		}
+		reads++
+		m.Update(cmd()) // no transcript: empty
+	}
+	if reads != summaryRetries {
+		t.Errorf("empty read repeated %d times, want %d", reads, summaryRetries)
 	}
 }

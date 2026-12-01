@@ -13,6 +13,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/chriha/lanes/internal/app"
 	"github.com/chriha/lanes/internal/config"
@@ -179,7 +180,7 @@ func recordEvent(s session.Info, event string, exit int) { eventWriter(s, event,
 
 // eventWriter takes, now, what an event of session s carries and may not outlast the moment: the time since the
 // session's creation, when that is known, and the ids of the Claude session the hooks saw in it. The returned func
-// adds the tokens of that Claude session since the creation, read from its transcript, and appends the event; it
+// adds the tokens and the last assistant text of that Claude session since the creation, read from its transcript, and appends the event; it
 // reads a file of any size, so it runs in a tea.Cmd.
 func eventWriter(s session.Info, event string, exit int) func() {
 	var dur int64
@@ -192,6 +193,7 @@ func eventWriter(s session.Info, event string, exit int) func() {
 		if t, ok := session.TranscriptUsage(transcript, s.Created); ok && t != (session.Tokens{}) {
 			e.Tokens = &history.Tokens{Input: t.Input, CacheWrite: t.CacheWrite, CacheRead: t.CacheRead, Output: t.Output}
 		}
+		e.Summary = session.LastAssistantText(transcript, s.Created)
 		history.Append(e)
 	}
 }
@@ -996,6 +998,9 @@ func (m *Model) showHistory() {
 			line += fmt.Sprintf(" (exit %d)", e.Exit)
 		}
 		m.hist = append(m.hist, line)
+		if e.Summary != "" { // the end event of a Claude session: what it said last
+			m.hist = append(m.hist, "    "+e.Summary)
+		}
 	}
 	if len(m.hist) == 0 {
 		m.hist = []string{"no history yet"}
@@ -1020,6 +1025,9 @@ func (m *Model) historyView() string {
 	var b strings.Builder
 	b.WriteString(sTitle.Render(" history — "+m.histTitle) + "\n\n")
 	for _, l := range m.hist {
+		if m.width > 4 {
+			l = ansi.Truncate(l, m.width-4, "…")
+		}
 		b.WriteString("  " + sText.Render(l) + "\n")
 	}
 	b.WriteString("\n" + sDim.Render("  any key to close"))

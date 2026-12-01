@@ -22,6 +22,15 @@ state for the session:
 The settings are merged with your own Claude settings (via `--settings`), they don't replace them. Commands
 without the flag simply show `▶` while running.
 
+## The last Claude message
+
+When a Claude session ends (finished, failed, killed or interrupted), lanes reads its transcript and stores the
+last thing Claude said in the end event as `summary`: the text of the newest assistant message written since the
+session was created (messages with tool calls only are skipped), on one line with the whitespace collapsed and
+control sequences stripped, cut to 300 characters. The `i` history screen shows it under the event. It is left
+out when the transcript is missing or has no such text; history files without it load unchanged, and older lanes
+versions ignore the field.
+
 ## Resuming a Claude session
 
 The hooks also note the Claude session id. When the `lanes` session ends (Claude finished or failed, or you

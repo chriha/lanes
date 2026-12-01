@@ -23,6 +23,10 @@ func TestFingerprint(t *testing.T) {
 			i.Fields["base"], i.Fields["stack_pos"], i.Fields["stack_size"] = "!0", 2, 2
 			i.Fields["stacked_by"] = []string{"!2"}
 		}, true},
+		{"pr and issue pairs are injected, not data", func(i *Item) {
+			i.Fields["pr"] = map[string]any{"id": "#9"}
+			i.Fields["issue"] = map[string]any{"id": "#5"}
+		}, true},
 		{"url and author are not part of it", func(i *Item) { i.URL, i.Author = "v", "b" }, true},
 		{"title", func(i *Item) { i.Title = "fix it now" }, false},
 		{"draft", func(i *Item) { i.Draft = true }, false},

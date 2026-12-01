@@ -86,7 +86,7 @@ func TestBadge(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			b := tt.in.Badge()
+			b := tt.in.Badge(time.Time{}, 0)
 			if b.Text != tt.text || b.Kind != tt.kind {
 				t.Errorf("got %+v, want %q/%q", b, tt.text, tt.kind)
 			}
@@ -258,7 +258,7 @@ func TestHookRoundTrip(t *testing.T) {
 			if got[0].Claude != tt.wantState {
 				t.Errorf("Claude = %q, want %q", got[0].Claude, tt.wantState)
 			}
-			if b := got[0].Badge(); b.Text != tt.wantBadge {
+			if b := got[0].Badge(time.Time{}, 0); b.Text != tt.wantBadge {
 				t.Errorf("badge = %q, want %q", b.Text, tt.wantBadge)
 			}
 		})

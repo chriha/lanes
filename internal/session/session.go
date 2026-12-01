@@ -410,9 +410,32 @@ func (m *Manager) JumpCmd(name string) (cmd *exec.Cmd, popup bool) {
 
 func shq(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 
-// Badge renders the session as a row badge.
-func (i Info) Badge() item.Badge {
+// Stuck tells whether the session is working but its hooks have been silent for longer than after, measured at now.
+// after <= 0 turns the check off; a session without a known hook time, a dead one and one that is not working are
+// never stuck.
+func (i Info) Stuck(now time.Time, after time.Duration) bool {
+	return false // stub
+}
+
+// Age is a compact duration: 42s, 5m, 3h, 2d.
+func Age(d time.Duration) string {
 	switch {
+	case d < time.Minute:
+		return fmt.Sprintf("%ds", int(d.Seconds()))
+	case d < time.Hour:
+		return fmt.Sprintf("%dm", int(d.Minutes()))
+	case d < 24*time.Hour:
+		return fmt.Sprintf("%dh", int(d.Hours()))
+	}
+	return fmt.Sprintf("%dd", int(d.Hours()/24))
+}
+
+// Badge renders the session as a row badge. A session that is stuck at now (see Stuck) shows how long it has been
+// silent instead of "working".
+func (i Info) Badge(now time.Time, stuckAfter time.Duration) item.Badge {
+	switch {
+	case i.Stuck(now, stuckAfter):
+		return item.Badge{Text: "⚠ " + i.Action + ": stuck " + Age(now.Sub(i.Since)), Kind: "warn"}
 	case i.Dead && i.Exit == 0:
 		return item.Badge{Text: "✓ " + i.Action, Kind: "ok"}
 	case i.Dead:

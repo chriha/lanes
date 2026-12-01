@@ -142,10 +142,12 @@ type Model struct {
 	sessions   []session.Info
 	sessByItem map[string][]session.Info
 	polling    bool
-	lastPoll   time.Time   // when the last session poll started, for the idle interval
-	lastSlow   time.Time   // when the usage reads and the config stat last ran, for the blurred interval
-	peek       sessPeekMsg // working directory and last output lines of a session, for the sessions view preview
-	peeking    bool        // a pollPeek is in flight
+	lastPoll   time.Time             // when the last session poll started, for the idle interval
+	lastSlow   time.Time             // when the usage reads and the config stat last ran, for the blurred interval
+	peek       sessPeekMsg           // working directory and last output lines of a session, for the sessions view preview
+	peeking    bool                  // a pollPeek is in flight
+	summaries  map[string]summaryMsg // the last Claude message read per session name, see pollSummary
+	summing    bool                  // a pollSummary is in flight
 	confirm    *confirmState
 	histTitle  string
 	hist       []string

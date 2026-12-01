@@ -360,3 +360,21 @@ func tokenCount(n int) string {
 	}
 	return short(n, 1_000_000, "M")
 }
+
+// summaryTarget is the session whose last Claude message the item preview shows. Stub.
+func (m *Model) summaryTarget(it item.Item) (session.Info, bool) { return session.Info{}, false }
+
+// summaryKey stands for the state of session s the summary was read in. Stub.
+func summaryKey(s session.Info) string { return "" }
+
+// summaryMsg carries the last Claude message read from the transcript of session name. Stub.
+type summaryMsg struct{ name, key, text string }
+
+// pollSummary reads the last Claude message of the cursor item's session. Stub.
+func (m *Model) pollSummary() tea.Cmd { return nil }
+
+// onSummary takes in a pollSummary. Stub.
+func (m *Model) onSummary(msg summaryMsg) {}
+
+// summaryOf is the last Claude message to show for it. Stub.
+func (m *Model) summaryOf(it item.Item) string { return "" }

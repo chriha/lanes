@@ -378,6 +378,7 @@ func (m *Model) rebuild() {
 	selected := m.selectedID()
 	q := strings.ToLower(m.query)
 	m.unread = map[string]bool{}
+	lk := buildLinks(m.data)
 	stacks := map[string][]item.StackInfo{} // per provider, over its whole list: a base the view hides still counts
 	for i, v := range m.views {
 		if v.builtin() {
@@ -394,7 +395,7 @@ func (m *Model) rebuild() {
 			stacks[v.cfg.Provider] = stack
 		}
 		for j, it := range its {
-			it = m.withSnooze(m.withNote(it))
+			it = lk.with(v.cfg.Provider, m.withSnooze(m.withNote(it)))
 			unread := m.isUnread(v.cfg.Provider, it)
 			it = withStack(withUnread(it, unread), stack[j])
 			ok, err := v.filter.Match(it.Env())
@@ -1679,6 +1680,9 @@ func (m *Model) row(it item.Item, selected bool, idW int) string {
 	if a := m.queued(it.ID); a != "" {
 		all = append(all, item.Badge{Text: "queued " + a, Kind: "warn"})
 	}
+	if pr, ok := it.Fields["pr"].(map[string]any); ok {
+		all = append(all, pairBadges(pr)...)
+	}
 	rightW := 0
 	for _, b := range all {
 		badges = append(badges, st(badgeStyle(b.Kind)).Render(b.Text))
@@ -1742,7 +1746,12 @@ func (m *Model) row(it item.Item, selected bool, idW int) string {
 	if baseText != "" {
 		baseW = 1 + ansi.StringWidth(baseText) // a space, then the stack marker
 	}
-	titleW := cellW - authCellW - noteW - snoozeW - baseW
+	issueText := pairText(it)
+	issueW := 0
+	if issueText != "" {
+		issueW = 1 + ansi.StringWidth(issueText) // a space, then the ticket it closes
+	}
+	titleW := cellW - authCellW - noteW - snoozeW - baseW - issueW
 	if titleW < 10 {
 		titleW = 10
 	}
@@ -1761,6 +1770,10 @@ func (m *Model) row(it item.Item, selected bool, idW int) string {
 	if baseText != "" {
 		title += plain.Render(" ") + st(sDim).Render(baseText)
 		used += baseW
+	}
+	if issueText != "" {
+		title += plain.Render(" ") + st(sDim).Render(issueText)
+		used += issueW
 	}
 	if authText != "" {
 		title += plain.Render("  ") + st(sDim).Render(authText)

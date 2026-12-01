@@ -359,6 +359,11 @@ Tickets also get `blocked_by`, `blocking` and `related` lines after labels and a
 followed by the closed ones dimmed with a `✓` (e.g. `blocked_by  #7, #9 ✓`); empty relations are skipped. Set `preview = true` under `[settings]` to start with
 it open.
 
+When the selected item has a live session (the newest one, the one `enter` jumps into), the lower half of the pane
+tails its output: the last lines under an `output` label, refreshed while the pane is open (less often when the
+terminal is unfocused), and the fields above shrink to the top half. Items without a live session, or whose sessions
+have finished, show the pane as before.
+
 The **last run** line shows the item's newest history event as `<action> · <duration> · <tokens> tok · <outcome>`,
 e.g. `work · 14m · 2.1M tok · ✓` or `fix · 42s · ✗ 1`. The duration runs from the session's creation (or the run
 command's start) to its end: `42s`, `14m`, `1h05m`. Tokens are those of a Claude session, read from its transcript

@@ -16,6 +16,9 @@ import (
 
 const previewH = 9
 
+// tailH is the number of lines the lower half of an item's preview shows of its live session's output.
+const tailH = previewH / 2
+
 var preferred = []string{"iid", "number", "key", "branch", "target", "base", "stack_pos", "stack_size", "stacked_by", "ticket", "labels", "reviewers", "assignees", "blocked_by", "blocking", "related", "approved_by", "ci", "ci_jobs", "diverged", "open_threads"}
 
 func fmtVal(v any) string {
@@ -140,7 +143,12 @@ func (m *Model) preview() string {
 		// the session and last-run lines outrank the field lines: trim the fields to make room, but keep the
 		// ci_jobs line (the failed jobs) as the last field line when it would be cut
 		extra := m.previewSessions(cur)
-		if room := previewH - len(extra); len(lines) > room {
+		budget := previewH
+		live, tailing := m.liveSession(cur)
+		if tailing {
+			budget = previewH - tailH
+		}
+		if room := budget - len(extra); len(lines) > room {
 			if jobs >= room && room > 0 {
 				jobsLine := lines[jobs]
 				lines = append(lines[:room-1], jobsLine)
@@ -149,6 +157,12 @@ func (m *Model) preview() string {
 			}
 		}
 		lines = append(lines, extra...)
+		if tailing {
+			for len(lines) < budget {
+				lines = append(lines, "")
+			}
+			lines = append(lines, m.tail(live.Name)...)
+		}
 	}
 	for i := range lines {
 		lines[i] = ansi.Truncate(lines[i], m.width, "…")
@@ -159,8 +173,48 @@ func (m *Model) preview() string {
 	return strings.Join(lines[:previewH], "\n") + "\n"
 }
 
+// liveSession is the newest session of it that is still running, the one enter jumps into.
+func (m *Model) liveSession(it item.Item) (session.Info, bool) {
+	for _, s := range m.sessionsOf(it) { // newest first
+		if !s.Dead {
+			return s, true
+		}
+	}
+	return session.Info{}, false
+}
+
+// peekTarget is the name of the session the open preview shows the output of: the one under the cursor of the
+// sessions view, else the cursor item's live session; empty when there is none.
+func (m *Model) peekTarget() string {
+	if m.onSessionsTab() {
+		return m.selectedSession()
+	}
+	if it := m.items(); m.cursor < len(it) {
+		if s, ok := m.liveSession(it[m.cursor]); ok {
+			return s.Name
+		}
+	}
+	return ""
+}
+
+// tail is the last output lines of the session called name, as the lower half of an item's preview. They come from
+// the last pollPeek of that session; a peek of another one shows nothing.
+func (m *Model) tail(name string) []string {
+	if m.peek.name != name {
+		return nil
+	}
+	out := m.peek.out[max(0, len(m.peek.out)-tailH):]
+	lines := make([]string, 0, len(out))
+	label := "output"
+	for _, l := range out {
+		lines = append(lines, " "+sDim.Render(fmt.Sprintf("%-12s", label))+sText.Render(ansi.Strip(l)))
+		label = ""
+	}
+	return lines
+}
+
 // sessPeekMsg carries the working directory and last output lines of the session called name, for the preview of
-// the sessions view.
+// the sessions view and of an item's live session.
 type sessPeekMsg struct {
 	name string
 	dir  string
@@ -168,11 +222,14 @@ type sessPeekMsg struct {
 	err  error
 }
 
-// pollPeek reads the working directory and last output lines of the session under the cursor of the sessions view
-// while its preview shows; nil otherwise.
+// pollPeek reads the working directory and last output lines of the session the preview shows (see peekTarget)
+// while the preview is open; nil otherwise.
 func (m *Model) pollPeek() tea.Cmd {
-	name := m.selectedSession()
-	if m.sess == nil || m.peeking || !m.preview_ || !m.onSessionsTab() || name == "" {
+	if m.sess == nil || m.peeking || !m.preview_ {
+		return nil
+	}
+	name := m.peekTarget()
+	if name == "" {
 		return nil
 	}
 	m.peeking = true

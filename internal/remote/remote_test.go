@@ -87,8 +87,6 @@ func TestHandlerErrorsAndRejections(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := c.Copy
-			_ = err
 			got := tt.do()
 			var rej *RejectedError
 			if !errors.As(got, &rej) || !strings.Contains(got.Error(), tt.want) {
@@ -119,7 +117,7 @@ func TestServeAnswersMalformedInput(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			r := &recorder{}
 			a, b := net.Pipe()
-			defer a.Close()
+			defer func() { _ = a.Close() }()
 			go handle(b, r.handler())
 			go func() { _, _ = a.Write([]byte(tt.in)) }()
 			line, err := bufio.NewReader(a).ReadString('\n')
@@ -145,14 +143,14 @@ func TestClientIsUnavailableWithoutAnAnsweringSocket(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer l.Close()
+	defer func() { _ = l.Close() }()
 	go func() {
 		for {
 			c, err := l.Accept()
 			if err != nil {
 				return
 			}
-			defer c.Close()
+			defer func() { _ = c.Close() }()
 		}
 	}()
 	slow := &Client{Path: p, Timeout: 100 * time.Millisecond}
@@ -163,7 +161,7 @@ func TestClientIsUnavailableWithoutAnAnsweringSocket(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer l2.Close()
+	defer func() { _ = l2.Close() }()
 	go func() {
 		for {
 			c, err := l2.Accept()
@@ -208,7 +206,7 @@ func TestListenReplacesAStaleSocketAndLocksItDown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer l2.Close()
+	defer func() { _ = l2.Close() }()
 	fi, err := os.Stat(p)
 	if err != nil {
 		t.Fatal(err)
@@ -241,7 +239,7 @@ func TestListenCreatesTheDirPrivate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer l.Close()
+	defer func() { _ = l.Close() }()
 	fi, err := os.Stat(filepath.Join(d, "sub"))
 	if err != nil {
 		t.Fatal(err)

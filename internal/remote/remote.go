@@ -116,7 +116,7 @@ const serveTimeout = 5 * time.Second
 
 // handle answers one request on conn and closes it.
 func handle(conn net.Conn, h Handler) {
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	_ = conn.SetDeadline(time.Now().Add(serveTimeout))
 	line, err := readLine(conn)
 	if err != nil {
@@ -212,7 +212,7 @@ func (c *Client) call(msg Message) error {
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrUnavailable, err)
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	_ = conn.SetDeadline(time.Now().Add(timeout))
 	b, err := json.Marshal(msg)
 	if err != nil {

@@ -67,14 +67,19 @@ type hookState struct {
 	Background bool   `json:"background,omitempty"`
 }
 
-func readState(name string) string {
+// readState returns the state the hooks recorded for the session and when they last wrote it; the time is
+// zero when unknown. A missing or corrupt file gives "" and the zero time.
+func readState(name string) (string, time.Time) {
 	b, err := os.ReadFile(statePath(name))
 	if err != nil {
-		return ""
+		return "", time.Time{}
 	}
 	var s hookState
 	_ = json.Unmarshal(b, &s)
-	return s.State
+	if s.At <= 0 {
+		return s.State, time.Time{}
+	}
+	return s.State, time.Unix(s.At, 0)
 }
 
 // readHookState reads the state file from inside the session; a missing or corrupt one gives the zero value.

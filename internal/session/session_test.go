@@ -444,14 +444,14 @@ func TestKillRemovesState(t *testing.T) {
 	t.Setenv("LANES_SESSION", "fix~1")
 	feedStdin(t, "{}")
 	RunHook("Stop")
-	if readState("fix~1") != "waiting" {
+	if got, _ := readState("fix~1"); got != "waiting" {
 		t.Fatal("state not written")
 	}
 	m := fakeRun(nil, func([]string) ([]byte, error) { return nil, nil })
 	if err := m.Kill("fix~1"); err != nil {
 		t.Fatal(err)
 	}
-	if got := readState("fix~1"); got != "" {
+	if got, _ := readState("fix~1"); got != "" {
 		t.Errorf("state after kill = %q", got)
 	}
 }
@@ -898,7 +898,7 @@ func TestForgetClaude(t *testing.T) {
 	if got := ClaudeSession("fix~2"); got != "other" {
 		t.Errorf("other session's id = %q, want it kept", got)
 	}
-	if got := readState("fix~1"); got != "waiting" {
+	if got, _ := readState("fix~1"); got != "waiting" {
 		t.Errorf("hook state = %q, want it untouched by ForgetClaude", got)
 	}
 }
@@ -1234,5 +1234,34 @@ func TestSettingsFileRegistersSubagentStop(t *testing.T) {
 	}
 	if !strings.Contains(string(b), " hook SubagentStop") {
 		t.Errorf("settings lack the SubagentStop hook: %s", b)
+	}
+}
+
+func TestReadStateTimestamp(t *testing.T) {
+	tests := []struct {
+		name      string
+		content   string // "" = no file
+		wantState string
+		wantAt    time.Time
+	}{
+		{"with at", `{"state":"working","at":1700000000}`, "working", time.Unix(1700000000, 0)},
+		{"without at", `{"state":"working"}`, "working", time.Time{}},
+		{"zero at", `{"state":"waiting","at":0}`, "waiting", time.Time{}},
+		{"corrupt", `{not json`, "", time.Time{}},
+		{"missing file", "", "", time.Time{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			stateEnv(t)
+			if tt.content != "" {
+				if err := os.WriteFile(statePath("fix~1"), []byte(tt.content), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			state, at := readState("fix~1")
+			if state != tt.wantState || !at.Equal(tt.wantAt) {
+				t.Errorf("readState = %q, %v; want %q, %v", state, at, tt.wantState, tt.wantAt)
+			}
+		})
 	}
 }

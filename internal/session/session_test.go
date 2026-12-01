@@ -1341,7 +1341,7 @@ func TestUIAttachCmd(t *testing.T) {
 	name := UIName("/srv/app")
 	cmd := m.UIAttachCmd("/srv/app", "/bin/lanes", []string{remote.EnvHost + "=box", "COLORTERM=truecolor"})
 	want := []string{"tmux", "-L", app.Socket(), "-f", "/conf",
-		"new-session", "-A", "-s", name, "-c", "/srv/app", "-e", remote.EnvHost + "=box", "-e", "COLORTERM=truecolor", "/bin/lanes",
+		"new-session", "-A", "-s", name, "-c", "/srv/app", "-e", remote.EnvHost + "=box", "-e", "COLORTERM=truecolor", "'/bin/lanes'",
 		";", "set-option", "-t", name, "status", "off"}
 	if !slices.Equal(cmd.Args, want) {
 		t.Errorf("args =\n %q\nwant\n %q", cmd.Args, want)

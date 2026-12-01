@@ -429,7 +429,7 @@ func UIName(dir string) string {
 }
 
 // UIAttachCmd returns the command that creates the UI session for dir running exe, or reattaches to it. env
-// ("KEY=value") is set in a new session; the status bar of the UI session is off. The host's own tmux (TMUX)
+// ("KEY=value") is set in a new session; exe is shell-quoted, as tmux runs it through sh; the status bar of the UI session is off. The host's own tmux (TMUX)
 // is not inherited, and neither is the connect marker, so sessions started later do not take themselves for the UI.
 func (m *Manager) UIAttachCmd(dir, exe string, env []string) *exec.Cmd {
 	name := UIName(dir)
@@ -437,7 +437,7 @@ func (m *Manager) UIAttachCmd(dir, exe string, env []string) *exec.Cmd {
 	for _, kv := range env {
 		args = append(args, "-e", kv)
 	}
-	args = append(args, exe, ";", "set-option", "-t", name, "status", "off")
+	args = append(args, shq(exe), ";", "set-option", "-t", name, "status", "off")
 	cmd := m.tmux(args...)
 	for _, kv := range os.Environ() {
 		if k, _, _ := strings.Cut(kv, "="); k != "TMUX" && k != remote.EnvHost {

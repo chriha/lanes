@@ -83,6 +83,9 @@ func startReaped(cmd *exec.Cmd) (<-chan struct{}, error) {
 		return nil, err
 	}
 	done := make(chan struct{})
-	close(done) // stub: not reaped yet
+	go func() {
+		defer close(done)
+		_ = cmd.Wait() // only reaps: the exit status of a best-effort helper is not reported
+	}()
 	return done, nil
 }

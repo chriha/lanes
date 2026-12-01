@@ -276,3 +276,13 @@ func TestSocketPathIsFixedUnderTheStateRoot(t *testing.T) {
 		t.Errorf("SocketPath() = %q, want %q", got, want)
 	}
 }
+
+func TestListenRefusesToTakeOverALiveSocket(t *testing.T) {
+	c := serve(t, Handler{})
+	if _, err := Listen(c.Path); err == nil {
+		t.Fatal("Listen replaced a socket another process is serving")
+	}
+	if _, err := c.Ping(); err != nil {
+		t.Errorf("the live socket stopped answering: %v", err)
+	}
+}

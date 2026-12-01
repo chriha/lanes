@@ -19,10 +19,10 @@ import (
 	"github.com/chriha/lanes/internal/app"
 )
 
-// Message kinds.
 // MaxLine bounds one request or reply line.
 const MaxLine = 1 << 20
 
+// Message kinds.
 const (
 	KindCopy   = "copy"
 	KindOpen   = "open"
@@ -73,7 +73,8 @@ func CheckURL(raw string) error {
 // SocketPath is the fixed place of the forwarded socket on the host, shared by every project.
 func SocketPath() string { return filepath.Join(app.StateRoot(), "effects.sock") }
 
-// Listen creates the socket at path (parent dir 0700, socket 0600), replacing a stale socket. Anything else at
+// Listen creates the socket at path (parent dir 0700, socket 0600), replacing a stale socket but not one that
+// still answers. Anything else at
 // path is left alone and reported.
 func Listen(path string) (net.Listener, error) {
 	if err := os.MkdirAll(filepath.Dir(path), app.DirMode); err != nil {
@@ -82,6 +83,10 @@ func Listen(path string) (net.Listener, error) {
 	if fi, err := os.Lstat(path); err == nil {
 		if fi.Mode()&os.ModeSocket == 0 {
 			return nil, fmt.Errorf("%s exists and is not a socket", path)
+		}
+		if c, err := net.DialTimeout("unix", path, time.Second); err == nil {
+			_ = c.Close()
+			return nil, fmt.Errorf("%s is already served by another process", path)
 		}
 		if err := os.Remove(path); err != nil {
 			return nil, err

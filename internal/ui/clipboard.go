@@ -24,7 +24,7 @@ func clipTools(goos string) [][]string {
 // (ssh) no tool is tried: the clipboard that counts is the local terminal's, and a tool found on the server
 // usually has no display to talk to.
 func copyText(goos string, ssh bool, look func(string) (string, error), run func(path string, args []string, text string) error, osc io.Writer, text string) error {
-	if !ssh || true { // stub
+	if !ssh {
 		for _, t := range clipTools(goos) {
 			if p, err := look(t[0]); err == nil {
 				return run(p, t[1:], text)

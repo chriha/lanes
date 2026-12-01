@@ -202,8 +202,8 @@ compile, is a config error. Groups are set in the config only (global or project
 | `V`                 | mark all items of the view, or unmark them if all are marked |
 | `esc`               | clear marks and the search                         |
 | `enter`             | jump into the item's newest session (opens the URL if it has none) |
-| `o`                 | open the item's URL in the browser                 |
-| `y`                 | copy the item's ID to the clipboard (all marked IDs, space-separated, if any are marked) |
+| `o`                 | open the item's URL in the browser (over SSH: copy it, see [Running lanes on a server over SSH](troubleshooting.md#running-lanes-on-a-server-over-ssh)) |
+| `y`                 | copy the item's ID to the clipboard (all marked IDs, space-separated, if any are marked; over SSH via OSC 52) |
 | `Y`                 | copy the item's URL to the clipboard (all marked items' URLs, one per line, if any are marked; items without a URL are skipped) |
 | `Q`                 | switch to the [queue view](actions.md#running-on-many-items) (the tab before the sessions tab) |
 | `x`                 | close the item's sessions (asks first) and drop its queued starts, in every view (only queued starts: dropped at once; both: one prompt); in the queue view: drop the entry only; in the sessions view: close the marked sessions or the one under the cursor |

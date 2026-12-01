@@ -8,7 +8,7 @@ import (
 // OverSSH reports whether getenv describes an SSH login: lanes runs on a server, so the clipboard, the browser
 // and the notifications that count are the local terminal's.
 func OverSSH(getenv func(string) string) bool {
-	return false // stub
+	return getenv("SSH_CONNECTION") != "" || getenv("SSH_TTY") != ""
 }
 
 // env reads an environment variable: the m.getenv hook in tests, else the process environment.
@@ -33,7 +33,12 @@ func oscClean(s string) string {
 // oscNotify is the escape sequence that raises a notification in the local terminal: OSC 777 (kitty-style
 // terminals, VTE) followed by OSC 9 (iTerm2, Windows Terminal), wrapped for tmux's passthrough when inTmux.
 func oscNotify(title, body string, inTmux bool) string {
-	return "" // stub
+	title, body = oscClean(title), oscClean(body)
+	seq := "\x1b]777;notify;" + title + ";" + body + "\a" + "\x1b]9;" + title + ": " + body + "\a"
+	if inTmux {
+		return tmuxPassthrough(seq)
+	}
+	return seq
 }
 
 // tmuxPassthrough wraps seq in tmux's DCS passthrough, doubling its ESC bytes; tmux forwards it to the outer

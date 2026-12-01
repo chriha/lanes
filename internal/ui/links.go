@@ -144,3 +144,36 @@ func pairText(it item.Item) string {
 	id, _ := p["id"].(string)
 	return id
 }
+
+// jumpToPair (gp) switches to the first view, in tab order, that lists the cursor item's pair and puts the cursor
+// on it. Without a pair, or when no view lists it, it only sets a notice.
+func (m *Model) jumpToPair() {
+	v := m.views[m.cur]
+	if v.builtin() || m.cursor >= len(v.items) {
+		m.say(lvWarn, "no pair")
+		return
+	}
+	it := v.items[m.cursor]
+	k := linkKey{v.cfg.Provider, it.ID}
+	e, ok := m.links.prFor[k]
+	if _, isPR := it.Fields["closes"]; isPR {
+		e, ok = m.links.issueFor[k]
+	}
+	if !ok {
+		m.say(lvWarn, "no pair")
+		return
+	}
+	for i, w := range m.views {
+		if w.builtin() || w.cfg.Provider != e.prov {
+			continue
+		}
+		for _, c := range w.items {
+			if c.ID == e.it.ID {
+				m.switchView(i)
+				m.restoreCursor(e.it.ID)
+				return
+			}
+		}
+	}
+	m.say(lvWarn, "pair "+e.it.ID+" is not listed in any view")
+}

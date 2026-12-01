@@ -509,7 +509,7 @@ func TestItemPreviewKeepsTailWithManySessions(t *testing.T) {
 	}
 	m := sessModel(t, ss...)
 	lines := itemPreviewLines(t, m, sessPeekMsg{name: "a~1", out: []string{"tail"}})
-	if got := strings.TrimSpace(lines[previewH-tailH]); got != "output      tail" {
-		t.Errorf("line %d = %q, want the output:\n%s", previewH-tailH, got, strings.Join(lines, "\n"))
+	if got := strings.TrimSpace(lines[previewH-previewH/2]); got != "output      tail" {
+		t.Errorf("line %d = %q, want the output:\n%s", previewH-previewH/2, got, strings.Join(lines, "\n"))
 	}
 }

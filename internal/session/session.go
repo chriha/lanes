@@ -28,8 +28,9 @@ type Info struct {
 	Dead    bool
 	Exit    int
 	Created time.Time
-	Claude  string // working | asking | waiting | background, empty if the command does not report status
-	PID     int    // the pane's process, 0 when unknown
+	Claude  string    // working | asking | waiting | background, empty if the command does not report status
+	Since   time.Time // when the hooks last updated Claude, zero when unknown
+	PID     int       // the pane's process, 0 when unknown
 }
 
 var unsafe = regexp.MustCompile(`[^A-Za-z0-9_-]`)
@@ -122,7 +123,7 @@ func (m *Manager) list() ([]Info, error) {
 			in.PID = pid
 		}
 		if !in.Dead && !isShell(f[4]) {
-			in.Claude = readState(in.Name)
+			in.Claude, in.Since = readState(in.Name)
 		}
 		infos = append(infos, in)
 	}

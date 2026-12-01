@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -1781,6 +1782,78 @@ provider = "gl"
 			}
 			if !reflect.DeepEqual(c.Marker, tt.want) {
 				t.Errorf("Marker = %+v, want %+v", c.Marker, tt.want)
+			}
+		})
+	}
+}
+
+// stuck_after: [settings] sets the global threshold (default 10m), an action's own value wins, "0" turns it off, and
+// an unparsable or negative value fails the load naming the key.
+func TestStuckAfter(t *testing.T) {
+	const base = `
+[provider.gl]
+type = "gitlab"
+[action.review]
+run = "echo {{.iid}}"
+%s
+[action.plain]
+run = "echo {{.iid}}"
+[[view]]
+name = "a"
+provider = "gl"
+`
+	tests := []struct {
+		name            string
+		settings        string // [settings] lines
+		action          string // extra lines of [action.review]
+		project         string // [settings] lines of .lanes.toml; "" = no project file
+		wantReview      time.Duration
+		wantPlain       time.Duration
+		wantErr         bool
+		wantErrContains string
+	}{
+		{name: "unset defaults to 10m", wantReview: 10 * time.Minute, wantPlain: 10 * time.Minute},
+		{name: "global value", settings: `stuck_after = "25m"`, wantReview: 25 * time.Minute, wantPlain: 25 * time.Minute},
+		{name: "action overrides global", settings: `stuck_after = "25m"`, action: `stuck_after = "1h"`, wantReview: time.Hour, wantPlain: 25 * time.Minute},
+		{name: "action 0 turns it off", action: `stuck_after = "0"`, wantReview: 0, wantPlain: 10 * time.Minute},
+		{name: "global 0 turns it off", settings: `stuck_after = "0"`, wantReview: 0, wantPlain: 0},
+		{name: "action sets it when global is off", settings: `stuck_after = "0"`, action: `stuck_after = "5m"`, wantReview: 5 * time.Minute, wantPlain: 0},
+		{name: "project overrides global", settings: `stuck_after = "25m"`, project: `stuck_after = "3m"`, wantReview: 3 * time.Minute, wantPlain: 3 * time.Minute},
+		{name: "invalid global", settings: `stuck_after = "soon"`, wantErr: true, wantErrContains: "settings.stuck_after"},
+		{name: "negative global", settings: `stuck_after = "-5m"`, wantErr: true, wantErrContains: "settings.stuck_after"},
+		{name: "bare number global", settings: `stuck_after = "10"`, wantErr: true, wantErrContains: "settings.stuck_after"},
+		{name: "invalid action", action: `stuck_after = "x"`, wantErr: true, wantErrContains: `action "review": stuck_after`},
+		{name: "negative action", action: `stuck_after = "-1m"`, wantErr: true, wantErrContains: `action "review": stuck_after`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tmp := t.TempDir()
+			t.Setenv("XDG_CONFIG_HOME", filepath.Join(tmp, "cfg"))
+			t.Setenv("HOME", tmp)
+			old, _ := os.Getwd()
+			defer os.Chdir(old)
+			if err := os.Chdir(tmp); err != nil {
+				t.Fatal(err)
+			}
+			write(t, filepath.Join(tmp, "cfg", "lanes", "config.toml"), fmt.Sprintf(base, tt.action)+"[settings]\n"+tt.settings+"\n")
+			if tt.project != "" {
+				write(t, filepath.Join(tmp, ".lanes.toml"), "[settings]\n"+tt.project+"\n")
+			}
+			c, err := Load()
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("err = %v, wantErr %v", err, tt.wantErr)
+			}
+			if err != nil {
+				if !strings.Contains(err.Error(), tt.wantErrContains) {
+					t.Errorf("error %q does not contain %q", err, tt.wantErrContains)
+				}
+				return
+			}
+			if got := c.StuckAfter("review"); got != tt.wantReview {
+				t.Errorf("StuckAfter(review) = %v, want %v", got, tt.wantReview)
+			}
+			if got := c.StuckAfter("plain"); got != tt.wantPlain {
+				t.Errorf("StuckAfter(plain) = %v, want %v", got, tt.wantPlain)
 			}
 		})
 	}

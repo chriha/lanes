@@ -193,3 +193,15 @@ func TestPairRowMarkers(t *testing.T) {
 		})
 	}
 }
+
+// A higher-numbered PR of the ticket's own provider must not shadow the PR of another provider.
+func TestPairIgnoresPRsOfTheTicketsProvider(t *testing.T) {
+	m := newLinksModel(t)
+	m.data["tickets"] = []item.Item{ticket("#5"), pull("#20", "ok", false, "#5")}
+	m.data["prs"] = []item.Item{pull("#9", "ok", false, "#5")}
+	m.rebuild()
+	pr, ok := viewItem(t, m, "tickets", "#5").Fields["pr"].(map[string]any)
+	if !ok || pr["id"] != "#9" {
+		t.Errorf("pr = %v, want #9", pr)
+	}
+}

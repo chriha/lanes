@@ -2,6 +2,7 @@ package ui
 
 import (
 	"maps"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -17,7 +18,7 @@ type linkEnt struct {
 // links pairs PRs with the tickets they close, across providers: a PR (an item with a closes field, a list of
 // ticket ids) and a ticket (an item of another provider whose id is in it).
 type links struct {
-	prFor    map[string]linkEnt  // ticket id -> the highest-numbered PR closing it
+	prFor    map[linkKey]linkEnt // ticket (its provider and id) -> the highest-numbered PR of another provider closing it
 	issueFor map[linkKey]linkEnt // PR -> the first ticket it closes that some provider lists
 }
 
@@ -25,11 +26,11 @@ type linkKey struct{ prov, id string }
 
 // buildLinks indexes the pairs among data (items per provider). A PR is paired only with a ticket of another provider.
 func buildLinks(data map[string][]item.Item) links {
-	l := links{prFor: map[string]linkEnt{}, issueFor: map[linkKey]linkEnt{}}
+	l := links{prFor: map[linkKey]linkEnt{}, issueFor: map[linkKey]linkEnt{}}
 	tickets := map[string][]linkEnt{} // id -> the items without closes that carry it
 	var prs []linkEnt
-	for prov, its := range data {
-		for _, it := range its {
+	for _, prov := range slices.Sorted(maps.Keys(data)) { // sorted: the same pairs on every rebuild
+		for _, it := range data[prov] {
 			if _, ok := it.Fields["closes"]; ok {
 				prs = append(prs, linkEnt{prov, it})
 			} else {
@@ -48,8 +49,9 @@ func buildLinks(data map[string][]item.Item) links {
 					l.issueFor[linkKey{pr.prov, pr.it.ID}] = t
 					first = false
 				}
-				if cur, ok := l.prFor[id]; !ok || idNum(pr.it.ID) > idNum(cur.it.ID) || (idNum(pr.it.ID) == idNum(cur.it.ID) && pr.prov < cur.prov) {
-					l.prFor[id] = pr
+				k := linkKey{t.prov, id}
+				if cur, ok := l.prFor[k]; !ok || idNum(pr.it.ID) > idNum(cur.it.ID) || (idNum(pr.it.ID) == idNum(cur.it.ID) && pr.prov < cur.prov) {
+					l.prFor[k] = pr
 				}
 			}
 		}
@@ -91,8 +93,7 @@ func (l links) with(prov string, it item.Item) item.Item {
 		e, ok = l.issueFor[linkKey{prov, it.ID}]
 	} else {
 		key = "pr"
-		e, ok = l.prFor[it.ID]
-		ok = ok && e.prov != prov
+		e, ok = l.prFor[linkKey{prov, it.ID}]
 	}
 	if !ok {
 		return it

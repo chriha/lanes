@@ -387,7 +387,8 @@ the cursor in the browser (GitLab and GitHub threads); a thread without a URL (`
 opens the item's URL. `Y` copies that same URL instead. Folding is kept while lanes runs, also when the details are fetched again.
 
 `i` shows the item's **history**: every action started on it, and how it ended (`finished`, `failed (exit n)`,
-`killed`). History is stored per project and survives restarts.
+`killed`). History is stored per project and survives restarts. The end event of a Claude session also shows what
+Claude said last, on one indented line under it (see [the last Claude message](claude.md#the-last-claude-message)).
 
 `N` opens the item's **note** in `$VISUAL` / `$EDITOR` (as `:edit` does): keep your own context there, e.g.
 "waiting on backend". Saving stores it, saving an empty file deletes it, quitting the editor with an error (vim's

@@ -23,6 +23,8 @@ type Event struct {
 	ClaudeSession string `json:"claude_session,omitempty"`
 	// Tokens are the token counts of a Claude session's end event, when its transcript was readable.
 	Tokens *Tokens `json:"tokens,omitempty"`
+	// Summary is the last thing the Claude session said, as one line, on its end event.
+	Summary string `json:"summary,omitempty"`
 }
 
 // Tokens are the token counts of a Claude session's assistant messages, each kind on its own.

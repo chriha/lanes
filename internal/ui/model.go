@@ -137,24 +137,25 @@ type Model struct {
 	notifyTo io.Writer                           // where SSH notifications go; nil: stdout (tests fake it)
 	sampler  func() func(pid int) []session.Proc // nil: a ps sampler per agent view (tests fake it)
 
-	sess       *session.Manager
-	settings   string
-	sessions   []session.Info
-	sessByItem map[string][]session.Info
-	polling    bool
-	lastPoll   time.Time             // when the last session poll started, for the idle interval
-	lastSlow   time.Time             // when the usage reads and the config stat last ran, for the blurred interval
-	peek       sessPeekMsg           // working directory and last output lines of a session, for the sessions view preview
-	peeking    bool                  // a pollPeek is in flight
-	summaries  map[string]summaryMsg // the last Claude message read per session name, see pollSummary
-	summing    bool                  // a pollSummary is in flight
-	confirm    *confirmState
-	histTitle  string
-	hist       []string
-	helpOff    int       // scroll offset of the help and detail screens
-	detail     item.Item // the item the detail screen shows
-	sessCursor int       // cursor of the sessions view, into its visible rows
-	lastAttn   string    // session the n key jumped to last
+	sess         *session.Manager
+	settings     string
+	sessions     []session.Info
+	sessByItem   map[string][]session.Info
+	polling      bool
+	lastPoll     time.Time             // when the last session poll started, for the idle interval
+	lastSlow     time.Time             // when the usage reads and the config stat last ran, for the blurred interval
+	peek         sessPeekMsg           // working directory and last output lines of a session, for the sessions view preview
+	peeking      bool                  // a pollPeek is in flight
+	summaries    map[string]summaryMsg // the last Claude message read per session name, see pollSummary
+	summaryTries map[string]int        // reads per summaryKey, to bound the retries of an empty one
+	summing      bool                  // a pollSummary is in flight
+	confirm      *confirmState
+	histTitle    string
+	hist         []string
+	helpOff      int       // scroll offset of the help and detail screens
+	detail       item.Item // the item the detail screen shows
+	sessCursor   int       // cursor of the sessions view, into its visible rows
+	lastAttn     string    // session the n key jumped to last
 	// sessMarks holds the marked sessions of the sessions view by name, with their creation time so a mark never
 	// moves to a session restarted under the same name
 	sessMarks map[string]time.Time

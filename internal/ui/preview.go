@@ -330,6 +330,9 @@ func summaryKey(s session.Info) string {
 	return fmt.Sprintf("%s|%s|%d|%t", s.Name, s.Claude, s.Since.UnixNano(), s.Dead)
 }
 
+// summaryRetries is how many times an empty read of one state is repeated.
+const summaryRetries = 3
+
 // summaryMsg carries the last Claude message read from the transcript of session name when it was in the state
 // key stands for.
 type summaryMsg struct{ name, key, text string }
@@ -349,7 +352,8 @@ func (m *Model) pollSummary() tea.Cmd {
 		return nil
 	}
 	key := summaryKey(s)
-	if got, seen := m.summaries[s.Name]; seen && got.key == key {
+	// an empty read may precede the transcript's flush: retry a few times before settling for no summary
+	if got, seen := m.summaries[s.Name]; seen && got.key == key && (got.text != "" || m.summaryTries[key] >= summaryRetries) {
 		return nil
 	}
 	m.summing = true
@@ -365,6 +369,10 @@ func (m *Model) onSummary(msg summaryMsg) {
 	if m.summaries == nil {
 		m.summaries = map[string]summaryMsg{}
 	}
+	if m.summaryTries == nil {
+		m.summaryTries = map[string]int{}
+	}
+	m.summaryTries[msg.key]++
 	m.summaries[msg.name] = msg
 }
 

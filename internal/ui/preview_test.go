@@ -637,3 +637,23 @@ func TestPollSummary(t *testing.T) {
 		})
 	}
 }
+
+func TestPollSummaryRetriesEmptyReads(t *testing.T) {
+	now := time.Now()
+	info := session.Info{Name: "fix~1", Action: "fix", ItemKey: "1", Created: now, Claude: "waiting", Since: now}
+	m := sessModel(t, info)
+	m.sessByItem["1"] = []session.Info{info}
+	m.preview_ = true
+	reads := 0
+	for i := 0; i < 10; i++ {
+		cmd := m.pollSummary()
+		if cmd == nil {
+			break
+		}
+		reads++
+		m.Update(cmd()) // no transcript: empty
+	}
+	if reads != summaryRetries {
+		t.Errorf("empty read repeated %d times, want %d", reads, summaryRetries)
+	}
+}

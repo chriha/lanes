@@ -36,7 +36,7 @@ the machine you sit at, and sends them there through your terminal:
 
 - `y` / `Y` copy with an OSC 52 escape sequence; no clipboard tool (`xclip`, `wl-copy`, ...) is tried, since a tool
   on the server has no display to talk to.
-- `o` cannot open a browser on the server, so they copy the URL the same way and say
+- `o` cannot open a browser on the server, so it copies the URL the same way and say
   `no browser on this host: URL copied`. Only http(s) URLs are accepted, as locally.
 - Notifications are written as OSC 777 and OSC 9 sequences instead of `notify-send` / `osascript`. Control
   characters and `;` are removed from the text first.
@@ -51,4 +51,4 @@ set -g allow-passthrough on
 ```
 
 `lanes doctor` run over SSH inside tmux warns with the exact line when one of the two is not set. Without SSH
-nothing changes: the system clipboard, opener and notifier are used as before. Colours are a separate matter.
+nothing changes: the system clipboard, opener and notifier are used as before.

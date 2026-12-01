@@ -31,6 +31,11 @@ control sequences stripped, cut to 300 characters. The `i` history screen shows 
 out when the transcript is missing or has no such text; history files without it load unchanged, and older lanes
 versions ignore the field.
 
+While the preview pane is open, the item under the cursor shows the same text as a `summary` line while its newest
+session is waiting, asking or ended, so you see what Claude concluded without jumping in. A working session shows
+none. lanes reads the transcript in the background, once per state change of that session (not on every poll), and
+shows nothing when it can't be read.
+
 ## Resuming a Claude session
 
 The hooks also note the Claude session id. When the `lanes` session ends (Claude finished or failed, or you

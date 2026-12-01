@@ -813,6 +813,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.onChangelog(msg)
 	case sessPeekMsg:
 		m.onPeek(msg)
+	case summaryMsg:
+		m.onSummary(msg)
 	case sessionsMsg:
 		chains := m.onSessions(msg)
 		if msg.err == nil {
@@ -1052,7 +1054,7 @@ func (m *Model) onTickPolls(now time.Time) tea.Cmd {
 		cmds = append(cmds, m.pollUsage(), m.pollUsage5h())
 	}
 	if m.peekDue() {
-		cmds = append(cmds, m.pollPeek())
+		cmds = append(cmds, m.pollPeek(), m.pollSummary())
 	}
 	if slow {
 		cmds = append(cmds, m.reloadIfChanged())

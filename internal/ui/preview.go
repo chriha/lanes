@@ -296,6 +296,9 @@ func (m *Model) previewSessions(it item.Item) []string {
 		b := m.badgeOf(s)
 		out = append(out, " "+sDim.Render(fmt.Sprintf("%-12s", "session"))+badgeStyle(b.Kind).Render(b.Text)+sDim.Render("  since "+s.Created.Format("15:04")))
 	}
+	if s := m.summaryOf(it); s != "" {
+		out = append(out, " "+sDim.Render(fmt.Sprintf("%-12s", "summary"))+sText.Render(s))
+	}
 	evs := history.For(session.Key(it.ID))
 	for i := len(evs) - 1; i >= 0; i-- {
 		if evs[i].Event == autoEvent {
@@ -305,6 +308,76 @@ func (m *Model) previewSessions(it item.Item) []string {
 		break
 	}
 	return out
+}
+
+// summaryTarget is the session whose last Claude message the item preview shows: the newest of it, when it is
+// waiting, asking or ended; a working or background one is mid-turn, so it has nothing to conclude yet.
+func (m *Model) summaryTarget(it item.Item) (session.Info, bool) {
+	ss := m.sessionsOf(it) // newest first
+	if len(ss) == 0 {
+		return session.Info{}, false
+	}
+	s := ss[0]
+	if s.Dead || s.Claude == "waiting" || s.Claude == "asking" {
+		return s, true
+	}
+	return session.Info{}, false
+}
+
+// summaryKey changes whenever the hooks move session s to another state (or it ends), which is when its last
+// message may have changed.
+func summaryKey(s session.Info) string {
+	return fmt.Sprintf("%s|%s|%d|%t", s.Name, s.Claude, s.Since.UnixNano(), s.Dead)
+}
+
+// summaryMsg carries the last Claude message read from the transcript of session name when it was in the state
+// key stands for.
+type summaryMsg struct{ name, key, text string }
+
+// pollSummary reads the last Claude message of the cursor item's summary session off the UI goroutine, once per
+// state change of that session; nil when the preview is closed, nothing is due or a read is in flight.
+func (m *Model) pollSummary() tea.Cmd {
+	if !m.preview_ || m.summing || m.onSessionsTab() {
+		return nil
+	}
+	it := m.items()
+	if m.cursor >= len(it) {
+		return nil
+	}
+	s, ok := m.summaryTarget(it[m.cursor])
+	if !ok {
+		return nil
+	}
+	key := summaryKey(s)
+	if got, seen := m.summaries[s.Name]; seen && got.key == key {
+		return nil
+	}
+	m.summing = true
+	return func() tea.Msg {
+		text := session.LastAssistantText(session.ClaudeTranscript(s.Name), s.Created)
+		return summaryMsg{s.Name, key, text}
+	}
+}
+
+// onSummary takes in a pollSummary.
+func (m *Model) onSummary(msg summaryMsg) {
+	m.summing = false
+	if m.summaries == nil {
+		m.summaries = map[string]summaryMsg{}
+	}
+	m.summaries[msg.name] = msg
+}
+
+// summaryOf is the last Claude message to show for it, empty when there is none or it was read for another state.
+func (m *Model) summaryOf(it item.Item) string {
+	s, ok := m.summaryTarget(it)
+	if !ok {
+		return ""
+	}
+	if got := m.summaries[s.Name]; got.key == summaryKey(s) {
+		return got.text
+	}
+	return ""
 }
 
 // lastRun is the preview's last-run text for an item's newest history event: action, duration, tokens and outcome
@@ -360,21 +433,3 @@ func tokenCount(n int) string {
 	}
 	return short(n, 1_000_000, "M")
 }
-
-// summaryTarget is the session whose last Claude message the item preview shows. Stub.
-func (m *Model) summaryTarget(it item.Item) (session.Info, bool) { return session.Info{}, false }
-
-// summaryKey stands for the state of session s the summary was read in. Stub.
-func summaryKey(s session.Info) string { return "" }
-
-// summaryMsg carries the last Claude message read from the transcript of session name. Stub.
-type summaryMsg struct{ name, key, text string }
-
-// pollSummary reads the last Claude message of the cursor item's session. Stub.
-func (m *Model) pollSummary() tea.Cmd { return nil }
-
-// onSummary takes in a pollSummary. Stub.
-func (m *Model) onSummary(msg summaryMsg) {}
-
-// summaryOf is the last Claude message to show for it. Stub.
-func (m *Model) summaryOf(it item.Item) string { return "" }

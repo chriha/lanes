@@ -40,12 +40,9 @@ func runClipTool(path string, args []string, text string) error {
 	return c.Run()
 }
 
-// copy puts text on the clipboard: the m.clip hook in tests, else the system clipboard (OSC 52 over SSH).
+// copy puts text on the clipboard through the effects.
 func (m *Model) copy(text string) error {
-	if m.clip != nil {
-		return m.clip(text)
-	}
-	return copyText(goosName, OverSSH(m.env), exec.LookPath, runClipTool, m.termOut(), text)
+	return m.effects().Copy(text)
 }
 
 // copyOut puts text on the clipboard (the m.clip hook in tests) and says so as "copied <first>", plus "copied N

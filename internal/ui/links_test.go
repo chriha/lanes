@@ -2,6 +2,7 @@ package ui
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -231,6 +232,7 @@ func TestJumpToPair(t *testing.T) {
 			m := newLinksModel(t, tt.filters...)
 			m.cfg.Keymap = tt.keymap
 			m.cfg.Action = map[string]config.Action{"x": {Run: "false"}}
+			m.level = lvErr // a stale level must not leak into the notice
 			m.data["tickets"] = []item.Item{ticket("#4"), ticket("#5"), ticket("#6")}
 			m.data["prs"] = []item.Item{pull("#7", "ok", false), pull("#182", "ok", false, "#5")}
 			m.rebuild()
@@ -250,9 +252,27 @@ func TestJumpToPair(t *testing.T) {
 			if !strings.Contains(m.notice, tt.wantNotice) {
 				t.Errorf("notice = %q, want it to contain %q", m.notice, tt.wantNotice)
 			}
+			if tt.wantNotice != "" && m.level != lvWarn {
+				t.Errorf("notice level = %v, want warn", m.level)
+			}
 			if tt.wantNotice == "" && m.notice != "" {
 				t.Errorf("notice = %q, want none", m.notice)
 			}
 		})
+	}
+}
+
+// With two views listing the PR, gp lands in the earlier tab.
+func TestJumpToPairFirstView(t *testing.T) {
+	m := newLinksModel(t)
+	cfg := *m.cfg
+	cfg.View = append(slices.Clone(cfg.View), config.View{Name: "prs2", Provider: "prs", Filter: "true"})
+	m.applyConfig(&cfg)
+	m.data["tickets"] = []item.Item{ticket("#5")}
+	m.data["prs"] = []item.Item{pull("#182", "ok", false, "#5")}
+	m.rebuild()
+	settle(m, press(m, "g", "p"))
+	if got := m.views[m.cur].cfg.Name; got != "prs" {
+		t.Errorf("view = %q, want prs", got)
 	}
 }

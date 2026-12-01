@@ -150,7 +150,7 @@ func pairText(it item.Item) string {
 func (m *Model) jumpToPair() {
 	v := m.views[m.cur]
 	if v.builtin() || m.cursor >= len(v.items) {
-		m.notice = "no pair"
+		m.say(lvWarn, "no pair")
 		return
 	}
 	it := v.items[m.cursor]
@@ -160,7 +160,7 @@ func (m *Model) jumpToPair() {
 		e, ok = m.links.issueFor[k]
 	}
 	if !ok {
-		m.notice = "no pair"
+		m.say(lvWarn, "no pair")
 		return
 	}
 	for i, w := range m.views {
@@ -175,5 +175,5 @@ func (m *Model) jumpToPair() {
 			}
 		}
 	}
-	m.notice = "pair " + e.it.ID + " is not listed in any view"
+	m.say(lvWarn, "pair "+e.it.ID+" is not listed in any view")
 }

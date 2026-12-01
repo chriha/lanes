@@ -1677,7 +1677,7 @@ func (m *Model) row(it item.Item, selected bool, idW int) string {
 	all = append(all, it.Badges...)
 	for i, ss := range m.sessionsOf(it) {
 		if i < 3 {
-			all = append(all, ss.Badge())
+			all = append(all, m.badgeOf(ss))
 		}
 	}
 	b, busy := m.busy[session.Key(it.ID)]

@@ -4,7 +4,6 @@ import (
 	"encoding/base64"
 	"fmt"
 	"io"
-	"os"
 	"os/exec"
 	"runtime"
 	"strings"
@@ -20,11 +19,15 @@ func clipTools(goos string) [][]string {
 	return [][]string{{"wl-copy"}, {"xclip", "-selection", "clipboard"}, {"xsel", "-b"}}
 }
 
-// copyText puts text on the clipboard: the first system tool found, else an OSC 52 sequence to osc.
-func copyText(goos string, look func(string) (string, error), run func(path string, args []string, text string) error, osc io.Writer, text string) error {
-	for _, t := range clipTools(goos) {
-		if p, err := look(t[0]); err == nil {
-			return run(p, t[1:], text)
+// copyText puts text on the clipboard: the first system tool found, else an OSC 52 sequence to osc. Over SSH
+// (ssh) no tool is tried: the clipboard that counts is the local terminal's, and a tool found on the server
+// usually has no display to talk to.
+func copyText(goos string, ssh bool, look func(string) (string, error), run func(path string, args []string, text string) error, osc io.Writer, text string) error {
+	if !ssh {
+		for _, t := range clipTools(goos) {
+			if p, err := look(t[0]); err == nil {
+				return run(p, t[1:], text)
+			}
 		}
 	}
 	_, err := fmt.Fprintf(osc, "\x1b]52;c;%s\a", base64.StdEncoding.EncodeToString([]byte(text)))
@@ -37,18 +40,18 @@ func runClipTool(path string, args []string, text string) error {
 	return c.Run()
 }
 
-func systemCopy(text string) error {
-	return copyText(goosName, exec.LookPath, runClipTool, os.Stdout, text)
+// copy puts text on the clipboard: the m.clip hook in tests, else the system clipboard (OSC 52 over SSH).
+func (m *Model) copy(text string) error {
+	if m.clip != nil {
+		return m.clip(text)
+	}
+	return copyText(goosName, OverSSH(m.env), exec.LookPath, runClipTool, m.termOut(), text)
 }
 
 // copyOut puts text on the clipboard (the m.clip hook in tests) and says so as "copied <first>", plus "copied N
 // <noun>" for several; a failure becomes a "copy: <err>" error notice.
 func (m *Model) copyOut(text, first string, n int, noun string) {
-	cp := m.clip
-	if cp == nil {
-		cp = systemCopy
-	}
-	if err := cp(text); err != nil {
+	if err := m.copy(text); err != nil {
 		m.say(lvErr, "copy: "+err.Error())
 		return
 	}

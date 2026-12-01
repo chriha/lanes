@@ -328,5 +328,6 @@ positive duration or is set without `on_enter`.
 
 ## Notifications
 
-`lanes` raises a desktop notification (macOS: `osascript`, Linux: `notify-send` if installed) when a session
+`lanes` raises a desktop notification (macOS: `osascript`, Linux: `notify-send` if installed; over SSH an OSC 777 / OSC 9 sequence to your local terminal, see
+[troubleshooting](troubleshooting.md#running-lanes-on-a-server-over-ssh)) when a session
 starts asking, starts waiting, finishes or fails. Disable with `no_notify = true` under `[settings]`.

@@ -171,15 +171,18 @@ func TestCopyText(t *testing.T) {
 	tests := []struct {
 		name     string
 		goos     string
+		remote   bool     // an SSH login
 		have     []string // tools "installed"
 		wantTool string   // "" = OSC 52
 		wantArgs string
 	}{
-		{"macOS pbcopy", "darwin", []string{"pbcopy", "xclip"}, "pbcopy", ""},
-		{"linux prefers wl-copy", "linux", []string{"xsel", "xclip", "wl-copy"}, "wl-copy", ""},
-		{"linux xclip over xsel", "linux", []string{"xsel", "xclip"}, "xclip", "-selection clipboard"},
-		{"linux xsel", "linux", []string{"xsel"}, "xsel", "-b"},
-		{"none: OSC 52", "linux", nil, "", ""},
+		{"macOS pbcopy", "darwin", false, []string{"pbcopy", "xclip"}, "pbcopy", ""},
+		{"linux prefers wl-copy", "linux", false, []string{"xsel", "xclip", "wl-copy"}, "wl-copy", ""},
+		{"linux xclip over xsel", "linux", false, []string{"xsel", "xclip"}, "xclip", "-selection clipboard"},
+		{"linux xsel", "linux", false, []string{"xsel"}, "xsel", "-b"},
+		{"none: OSC 52", "linux", false, nil, "", ""},
+		{"remote skips an installed tool", "linux", true, []string{"wl-copy", "xclip"}, "", ""},
+		{"remote skips pbcopy", "darwin", true, []string{"pbcopy"}, "", ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -197,7 +200,7 @@ func TestCopyText(t *testing.T) {
 				return nil
 			}
 			var osc bytes.Buffer
-			if err := copyText(tt.goos, look, run, &osc, "!1 !2"); err != nil {
+			if err := copyText(tt.goos, tt.remote, look, run, &osc, "!1 !2"); err != nil {
 				t.Fatal(err)
 			}
 			if tool != tt.wantTool || args != tt.wantArgs {

@@ -88,6 +88,26 @@ func TestDoctor(t *testing.T) {
 		}
 	}
 
+	envOf := func(kv ...string) func(string) string {
+		m := map[string]string{}
+		for i := 0; i+1 < len(kv); i += 2 {
+			m[kv[i]] = kv[i+1]
+		}
+		return func(k string) string { return m[k] }
+	}
+	// tmuxOpts answers `tmux -V` and `tmux show-options -gv <opt>` for the two options doctor reads.
+	tmuxOpts := func(clipboard, passthrough string) func(string, ...string) (string, error) {
+		return func(name string, args ...string) (string, error) {
+			if name != "tmux" {
+				return "Logged in as me\n", nil
+			}
+			if len(args) == 3 && args[0] == "show-options" {
+				return map[string]string{"set-clipboard": clipboard, "allow-passthrough": passthrough}[args[2]] + "\n", nil
+			}
+			return "tmux 3.4\n", nil
+		}
+	}
+
 	tests := []struct {
 		name  string
 		edit  func(e *doctorEnv)
@@ -260,6 +280,41 @@ func TestDoctor(t *testing.T) {
 			avoid: []string{"fail", "warn"}, edit: func(e *doctorEnv) { e.load = withSettings }},
 		{name: "claude not needed without a settings action", code: 0, avoid: []string{"claude", "fail"},
 			edit: func(e *doctorEnv) { e.lookPath = missing("claude") }},
+		{name: "ssh in tmux with both options on", code: 0,
+			want:  []string{"ok    tmux set-clipboard: on", "ok    tmux allow-passthrough: on"},
+			avoid: []string{"warn", "fail"},
+			edit: func(e *doctorEnv) {
+				e.getenv = envOf("SSH_TTY", "/dev/pts/1", "TMUX", "/tmp/tmux-1/default,1,0")
+				e.run = tmuxOpts("on", "on")
+			}},
+		{name: "ssh in tmux accepts allow-passthrough all", code: 0,
+			want: []string{"ok    tmux allow-passthrough: all"}, avoid: []string{"warn"},
+			edit: func(e *doctorEnv) {
+				e.getenv = envOf("SSH_CONNECTION", "1 2 3 4", "TMUX", "x")
+				e.run = tmuxOpts("on", "all")
+			}},
+		{name: "ssh in tmux warns with the line to add", code: 0,
+			want: []string{"warn  tmux set-clipboard: external, so copy (y/Y) over OSC 52 cannot reach your local terminal (add `set -g set-clipboard on` to ~/.tmux.conf",
+				"warn  tmux allow-passthrough: off, so notifications cannot reach your local terminal (add `set -g allow-passthrough on` to ~/.tmux.conf"},
+			edit: func(e *doctorEnv) {
+				e.getenv = envOf("SSH_CONNECTION", "1 2 3 4", "TMUX", "x")
+				e.run = tmuxOpts("external", "off")
+			}},
+		{name: "ssh in tmux warns on an option tmux does not know", code: 0,
+			want: []string{"ok    tmux set-clipboard: on", "warn  tmux allow-passthrough: unset"},
+			edit: func(e *doctorEnv) {
+				e.getenv = envOf("SSH_CONNECTION", "1 2 3 4", "TMUX", "x")
+				e.run = func(name string, args ...string) (string, error) {
+					if name == "tmux" && len(args) == 3 && args[2] == "allow-passthrough" {
+						return "invalid option: allow-passthrough\n", errors.New("exit status 1")
+					}
+					return tmuxOpts("on", "on")(name, args...)
+				}
+			}},
+		{name: "ssh outside tmux checks no tmux option", code: 0, avoid: []string{"set-clipboard", "allow-passthrough"},
+			edit: func(e *doctorEnv) { e.getenv = envOf("SSH_CONNECTION", "1 2 3 4"); e.run = tmuxOpts("external", "off") }},
+		{name: "tmux without ssh checks no tmux option", code: 0, avoid: []string{"set-clipboard", "allow-passthrough"},
+			edit: func(e *doctorEnv) { e.getenv = envOf("TMUX", "x"); e.run = tmuxOpts("external", "off") }},
 		{name: "executable resolves", code: 0, want: []string{"ok    lanes binary: " + exe}, avoid: []string{"fail"},
 			edit: func(*doctorEnv) {}},
 		{name: "executable moved", code: 1, want: []string{"fail  lanes binary", "(reinstall lanes)"},

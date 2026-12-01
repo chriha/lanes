@@ -1,11 +1,42 @@
 package ui
 
 import (
+	"io"
 	"net/url"
+	"os"
 	"os/exec"
 	"runtime"
 	"strings"
 )
+
+// notify raises a notification: an escape sequence to the local terminal over SSH, else a desktop
+// notification. A write failure becomes an error notice.
+func (m *Model) notify(title, body string) {
+	out := m.notifyTo
+	if out == nil {
+		out = m.termOut()
+	}
+	sent, err := notifyRemote(m.env, out, title, body)
+	switch {
+	case err != nil:
+		m.say(lvErr, "notify: "+err.Error())
+	case !sent:
+		notify(title, body)
+	}
+}
+
+// notifyRemote writes the notification as an escape sequence to w (stdout when nil) when env describes an SSH
+// login, and reports whether it did; without SSH it writes nothing.
+func notifyRemote(env func(string) string, w io.Writer, title, body string) (bool, error) {
+	if !OverSSH(env) {
+		return false, nil
+	}
+	if w == nil {
+		w = os.Stdout
+	}
+	_, err := w.Write([]byte(oscNotify(title, body, env("TMUX") != ""))) // not io.WriteString: SyncOut embeds a file whose WriteString would skip the lock
+	return true, err
+}
 
 // notify raises a desktop notification; best effort, never blocks the UI.
 func notify(title, body string) {
@@ -27,6 +58,14 @@ func (m *Model) openItemURL(raw string) {
 	u, err := url.Parse(raw)
 	if err != nil || (!strings.EqualFold(u.Scheme, "http") && !strings.EqualFold(u.Scheme, "https")) || u.Host == "" {
 		m.say(lvWarn, "not opened: only http(s) URLs can be opened")
+		return
+	}
+	if m.open == nil && OverSSH(m.env) {
+		if err := m.copy(raw); err != nil {
+			m.say(lvErr, "copy: "+err.Error())
+			return
+		}
+		m.say(lvInfo, "no browser on this host: URL copied")
 		return
 	}
 	open := m.open

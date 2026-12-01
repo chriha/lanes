@@ -313,11 +313,18 @@ are dimmed too.
 | `▶ review`     | the `review` action is running in a session                   |
 | `queued review` | a start of `review` waits in the [queue](actions.md#running-on-many-items) for a free session |
 | `◐ review: working`  | a Claude session is working                             |
+| `⚠ review: stuck 12m` | a Claude session is working but its last tool call or prompt is older than `stuck_after` (see below) |
 | `? review: asking`   | a Claude session asks a question / needs permission     |
 | `● review: waiting`  | a Claude session finished its turn and waits for you    |
 | `◐ review: background` | a Claude session finished its turn while a background job still runs (see below) |
 | `✓ review`     | the session's command exited with status 0                    |
 | `✗ review (3)` | the session's command exited with status 3                    |
+
+`stuck` flags a session that shows `working` but has recorded no hook event (prompt, tool call, stop, notification) for
+longer than `stuck_after` (`[settings]`, default `10m`; an action's own `stuck_after` wins; `0` turns it off), for
+example a hung network call. It clears on the next hook event. A long build or test run records no event until the next
+tool starts, so give such actions a larger `stuck_after`. The badge only warns: stuck sessions still count as running,
+and no notification is sent. Its age updates with the list refresh.
 
 `background` is its own state, not one that needs you: it is not counted in the top-right summary's `?` / `●`, not
 offered by `n`, not announced by a desktop notification and not in `lanes status`. lanes spots a launch from the

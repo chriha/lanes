@@ -94,6 +94,39 @@ func TestBadge(t *testing.T) {
 	}
 }
 
+func TestStuckBadge(t *testing.T) {
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	ago := func(d time.Duration) time.Time { return now.Add(-d) }
+	tests := []struct {
+		name  string
+		in    Info
+		after time.Duration
+		text  string
+		kind  string
+	}{
+		{"just under", Info{Action: "fix", Claude: "working", Since: ago(10*time.Minute - time.Second)}, 10 * time.Minute, "◐ fix: working", "info"},
+		{"exactly at the threshold", Info{Action: "fix", Claude: "working", Since: ago(10 * time.Minute)}, 10 * time.Minute, "◐ fix: working", "info"},
+		{"just over", Info{Action: "fix", Claude: "working", Since: ago(10*time.Minute + time.Second)}, 10 * time.Minute, "⚠ fix: stuck 10m", "warn"},
+		{"long silence", Info{Action: "fix", Claude: "working", Since: ago(12 * time.Minute)}, 10 * time.Minute, "⚠ fix: stuck 12m", "warn"},
+		{"per-action threshold", Info{Action: "fix", Claude: "working", Since: ago(3 * time.Minute)}, 2 * time.Minute, "⚠ fix: stuck 3m", "warn"},
+		{"off", Info{Action: "fix", Claude: "working", Since: ago(5 * time.Hour)}, 0, "◐ fix: working", "info"},
+		{"no timestamp", Info{Action: "fix", Claude: "working"}, time.Minute, "◐ fix: working", "info"},
+		{"asking", Info{Action: "fix", Claude: "asking", Since: ago(time.Hour)}, time.Minute, "? fix: asking", "warn"},
+		{"waiting", Info{Action: "fix", Claude: "waiting", Since: ago(time.Hour)}, time.Minute, "● fix: waiting", "warn"},
+		{"background", Info{Action: "fix", Claude: "background", Since: ago(time.Hour)}, time.Minute, "◐ fix: background", "info"},
+		{"not a Claude session", Info{Action: "fix", Since: ago(time.Hour)}, time.Minute, "▶ fix", "info"},
+		{"dead", Info{Action: "fix", Dead: true, Claude: "working", Since: ago(time.Hour)}, time.Minute, "✓ fix", "ok"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			b := tt.in.Badge(now, tt.after)
+			if b.Text != tt.text || b.Kind != tt.kind {
+				t.Errorf("got %+v, want %q/%q", b, tt.text, tt.kind)
+			}
+		})
+	}
+}
+
 func TestJumpCmd(t *testing.T) {
 	m := &Manager{conf: "/my conf"}
 	tests := []struct {

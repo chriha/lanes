@@ -178,6 +178,7 @@ preview       = false   # open the preview pane at startup
 no_notify     = false   # disable desktop notifications
 no_update_check = false # never check GitHub for a newer lanes release or fetch its release notes (see Updates under Install); :changelog still works
 claude_dir    = "~/.claude"   # show this Claude profile's usage in the footer (see Claude Code integration)
+stuck_after   = "10m"   # flag a working Claude session that made no hook event for this long as stuck (see usage.md); 0 = off
 max_claude_sessions = 3 # live action sessions (waiting Claude ones excluded) before more starts queue; 0 = no limit (see Running on many items)
 
 [provider.<name>]
@@ -213,6 +214,7 @@ confirm = "none"            # or "single"
 vars    = { key = "value" }
 refresh = false
 when    = '<expression>'    # only run on items it matches; empty = every item
+stuck_after = "30m"         # this action's own stuck threshold; wins over [settings] stuck_after, 0 = never flag
 
 [profile.<name>]             # global config only; see Profiles
 # [[profile.<name>.view]], [profile.<name>.action.<n>], [profile.<name>.keymap]: same keys as [[view]], [action.<n>], [keymap]

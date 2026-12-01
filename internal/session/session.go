@@ -414,7 +414,7 @@ func shq(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'
 // after <= 0 turns the check off; a session without a known hook time, a dead one and one that is not working are
 // never stuck.
 func (i Info) Stuck(now time.Time, after time.Duration) bool {
-	return false // stub
+	return !i.Dead && i.Claude == "working" && after > 0 && !i.Since.IsZero() && now.Sub(i.Since) > after
 }
 
 // Age is a compact duration: 42s, 5m, 3h, 2d.

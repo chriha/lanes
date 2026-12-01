@@ -134,6 +134,7 @@ type Model struct {
 	syncOut  *SyncOut                            // the program's output, whose lock the background query is written under; nil: no lock
 	bg       bgCapture                           // the focus-time background query and its reply
 	open     func(string) error                  // nil: the system opener (tests fake it)
+	sockPath string                              // laptop effects socket (WithRemoteEffects); used while the file exists
 	localFx  effects                             // test hook: stands in for this machine's effects under the remote ones
 	fx       effects                             // nil: this machine's clipboard, browser and notifications
 	notifyTo io.Writer                           // where SSH notifications go; nil: stdout (tests fake it)

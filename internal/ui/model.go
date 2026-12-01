@@ -125,6 +125,7 @@ type Model struct {
 	query    string
 	cmdline  textinput.Model
 	pendingG bool
+	links    links // the pairs among m.data, rebuilt with the views
 	notice   string
 	level    level                               // how the footer draws notice
 	clip     func(string) error                  // nil: the system clipboard (tests fake it)
@@ -379,6 +380,7 @@ func (m *Model) rebuild() {
 	q := strings.ToLower(m.query)
 	m.unread = map[string]bool{}
 	lk := buildLinks(m.data)
+	m.links = lk
 	stacks := map[string][]item.StackInfo{} // per provider, over its whole list: a base the view hides still counts
 	for i, v := range m.views {
 		if v.builtin() {
@@ -1214,6 +1216,11 @@ func (m *Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	}
+	if m.pendingG && s == "p" { // gp: the g prefix wins over a keymap binding for p
+		m.pendingG = false
+		m.jumpToPair()
+		return m, nil
+	}
 	if s != "g" {
 		m.pendingG = false
 	}
@@ -1912,6 +1919,7 @@ func (m *Model) helpLines() []string {
 		{"x", "close sessions of marked items / cursor item (after confirming); also drops their queued starts. In the queue tab: drop the entry only"},
 		{"X", "interrupt the running commands of marked items / cursor item; keeps output (again: SIGKILL)"},
 		{"t", "shell for the cursor item: jump into it (started, or restarted if finished)"},
+		{"gp", "jump to the cursor item's pair: a ticket's PR, a PR's ticket"},
 		{"gr", "resume the cursor item's newest finished Claude session (actions with resume)"},
 		{"i", "item history"},
 		{"d", "item details: fields, description, pipeline, threads, comments (j/k scroll, J/K thread, n/N next/prev open thread, enter/space fold it, za/zA fold/unfold all, o open in browser, Y copy its URL, q close)"},

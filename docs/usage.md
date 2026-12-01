@@ -360,7 +360,7 @@ followed by the closed ones dimmed with a `✓` (e.g. `blocked_by  #7, #9 ✓`);
 it open.
 
 When the selected item has a live session (the newest one, the one `enter` jumps into), the lower half of the pane
-tails its output: the last lines under an `output` label, refreshed while the pane is open (less often when the
+tails its output: the last lines under an `output` label, refreshed every second while the pane is open (not while the
 terminal is unfocused), and the fields above shrink to the top half. Items without a live session, or whose sessions
 have finished, show the pane as before.
 

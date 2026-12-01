@@ -205,3 +205,54 @@ func TestPairIgnoresPRsOfTheTicketsProvider(t *testing.T) {
 		t.Errorf("pr = %v, want #9", pr)
 	}
 }
+
+// gp jumps from an item to the other half of its pair, in the first view that lists it.
+func TestJumpToPair(t *testing.T) {
+	tests := []struct {
+		name       string
+		filters    []string // per view: tickets, prs
+		keymap     map[string]string
+		start      string // view the cursor starts in
+		startID    string
+		wantView   string
+		wantID     string
+		wantNotice string
+	}{
+		{name: "ticket jumps to its PR", start: "tickets", startID: "#5", wantView: "prs", wantID: "#182"},
+		{name: "PR jumps to its ticket", start: "prs", startID: "#182", wantView: "tickets", wantID: "#5"},
+		{name: "pair listed by no view", filters: []string{"true", "id == '#nope'"}, start: "tickets", startID: "#5",
+			wantView: "tickets", wantID: "#5", wantNotice: "not listed in any view"},
+		{name: "no pair", start: "tickets", startID: "#6", wantView: "tickets", wantID: "#6", wantNotice: "no pair"},
+		{name: "g prefix wins over a keymap binding for p", keymap: map[string]string{"p": "x"}, start: "tickets", startID: "#5",
+			wantView: "prs", wantID: "#182"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := newLinksModel(t, tt.filters...)
+			m.cfg.Keymap = tt.keymap
+			m.cfg.Action = map[string]config.Action{"x": {Run: "false"}}
+			m.data["tickets"] = []item.Item{ticket("#4"), ticket("#5"), ticket("#6")}
+			m.data["prs"] = []item.Item{pull("#7", "ok", false), pull("#182", "ok", false, "#5")}
+			m.rebuild()
+			for i, v := range m.views {
+				if v.cfg.Name == tt.start {
+					m.switchView(i)
+				}
+			}
+			m.restoreCursor(tt.startID)
+			settle(m, press(m, "g", "p"))
+			if got := m.views[m.cur].cfg.Name; got != tt.wantView {
+				t.Errorf("view = %q, want %q", got, tt.wantView)
+			}
+			if got := m.selectedID(); got != tt.wantID {
+				t.Errorf("cursor item = %q, want %q", got, tt.wantID)
+			}
+			if !strings.Contains(m.notice, tt.wantNotice) {
+				t.Errorf("notice = %q, want it to contain %q", m.notice, tt.wantNotice)
+			}
+			if tt.wantNotice == "" && m.notice != "" {
+				t.Errorf("notice = %q, want none", m.notice)
+			}
+		})
+	}
+}

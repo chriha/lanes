@@ -101,6 +101,14 @@ last fetched items. For GitLab (GitHub has the same fields, with `number` instea
 | `ticket`            | string      | first `ABC-123` style id found in the title or branch, upper-cased         |
 | `iid`               | string      | the MR number (used in the `id` as `!<iid>`)                               |
 | `number`            | number      | GitHub only, instead of `iid`: the PR number (used in the `id` as `#<number>`) |
+| `closes`            | list        | GitHub only: the ids (`#5`) of the issues of the same repository the PR closes |
+| `issue`             | map         | a PR paired with a ticket: the first closed ticket's fields, plus `id`, `title`, `url`, `draft`; absent without a pair |
+| `pr`                | map         | a ticket paired with a PR: the highest-numbered open PR closing it (its fields, plus `id`, `title`, `url`, `draft`); absent without a pair |
+
+A GitHub PR and a ticket of another provider (such as `github-issues`) are paired when the ticket's id is in the
+PR's `closes`. `pr == nil` and `issue == nil` test for no pair; `pr.ci == "failed"` reads the PR's fields. The pair
+is not part of an item's fingerprint, so a new pair doesn't wake a snoozed item. (`ticket` stays the `ABC-123` id
+from the title; `issue` is the paired ticket.)
 
 Examples:
 
@@ -202,6 +210,7 @@ compile, is a config error. Groups are set in the config only (global or project
 | `r`                 | in the queue view: start the entry (all marked entries, if any are marked) now, past the [session limit](actions.md#running-on-many-items); elsewhere `r` is free for an action key |
 | `X`                 | interrupt the item's running sessions and keep their output (asks first; again: `SIGKILL`); in the sessions view: of the marked sessions or the one under the cursor |
 | `t`                 | open a shell for the item and jump into it (see [Shell sessions](actions.md#shell-sessions)) |
+| `gp`                | jump to the item's pair: a ticket's PR or a PR's ticket, in the first view that lists it (see [Row badges](#row-badges)); `g` wins over an action key `p` |
 | `gr`                | resume the item's newest finished Claude session (see [Resuming a Claude session](claude.md#resuming-a-claude-session)) |
 | `i`                 | show the item's history                            |
 | `d`                 | item details: every field untruncated, description, pipeline, threads and comments (scroll with `j`/`k`, `ctrl-d`/`ctrl-u`, `g`/`G`; `J`/`K` move between threads, `n`/`N` jump to the next/previous open thread, `enter`/`space` fold the one under the cursor, `za`/`zA` fold/unfold all, `o` opens it in the browser, `Y` copies its URL; close with `q`/`esc`) |
@@ -298,6 +307,9 @@ A **bold title** marks an unread item: it is new, or its title, draft state, bad
 you last saw it. The cursor resting on it for a second marks it read; `m` toggles it by hand. Filters see `unread`
 (`true` / `false`). On the first run every listed item counts as read. Seen items are stored per project
 (`seen.json`, a corrupt file moves to `seen.json.bak` like notes).
+
+A ticket paired with a PR shows `→ !182` (the PR's number, with a `!` so it doesn't read as another ticket) and
+the PR's `draft` and CI badges; the PR's row shows the ticket (`#5`) after its title. `gp` jumps between the two.
 
 A **dimmed title** followed by `↑ !12` marks an MR/PR [stacked](#stacks) on `!12`, which is not merged yet; drafts
 are dimmed too.

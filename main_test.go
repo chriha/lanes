@@ -790,3 +790,96 @@ func TestRunUpdate(t *testing.T) {
 		})
 	}
 }
+
+// walkCacheFile is the content of the walk cache file under the state dir, "" when there is none.
+func walkCacheFile(t *testing.T) string {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join(app.StateRoot(), "trust-walk", "*.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) == 0 {
+		return ""
+	}
+	b, err := os.ReadFile(files[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func TestRunHookInSessionSkipsTrustCheck(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv("LANES_SESSION", "s")
+	t.Setenv("LANES_STATE_DIR", t.TempDir())
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var calls []string
+	e, _, _ := fakeEnv(root, false, true, &calls)
+	if code := run([]string{"hook", "Stop"}, e); code != 0 {
+		t.Fatalf("exit code = %d, want 0", code)
+	}
+	if got := strings.Join(calls, " "); got != "hook" {
+		t.Errorf("calls = %q, want %q", got, "hook")
+	}
+	if c := walkCacheFile(t); c != "" {
+		t.Errorf("hook in a session walked the project tree: cache %s", c)
+	}
+}
+
+func TestRunSilentCommandsKeepWalkCache(t *testing.T) {
+	for _, args := range [][]string{{"status"}, {"hook", "Stop"}} {
+		t.Run(args[0], func(t *testing.T) {
+			t.Setenv("XDG_STATE_HOME", t.TempDir())
+			t.Setenv("LANES_SESSION", "")
+			root := t.TempDir()
+			if err := os.MkdirAll(filepath.Join(root, ".git"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			cfg := filepath.Join(root, config.ProjectFile)
+			if err := os.WriteFile(cfg, []byte("# x\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			old := time.Now().Add(-time.Hour)
+			for _, p := range []string{root, cfg} {
+				if err := os.Chtimes(p, old, old); err != nil {
+					t.Fatal(err)
+				}
+			}
+			hash, err := trust.HashRoot(root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := trust.Trust(root, hash); err != nil {
+				t.Fatal(err)
+			}
+			before := walkCacheFile(t)
+			if before == "" {
+				t.Fatal("no walk cache after HashRoot")
+			}
+			var calls []string
+			e, _, _ := fakeEnv(root, false, true, &calls)
+			for range 2 {
+				run(args, e)
+			}
+			if got := walkCacheFile(t); got != before {
+				t.Errorf("unchanged tree rewrote the walk cache:\n%s\nwas\n%s", got, before)
+			}
+			if len(calls) == 0 {
+				t.Error("trusted project: command did nothing")
+			}
+
+			// a changed .lanes.toml is untrusted again: nothing runs
+			if err := os.WriteFile(cfg, []byte("# changed\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			calls = nil
+			run(args, e)
+			if len(calls) != 0 {
+				t.Errorf("changed .lanes.toml still ran %v", calls)
+			}
+		})
+	}
+}

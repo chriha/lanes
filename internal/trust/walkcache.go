@@ -46,11 +46,19 @@ func walkCachePath(root string) string {
 }
 
 // hashRootCached is HashRoot reading directories through readDir, at now: it walks with root's cache file and
-// rewrites it for the tree as found.
+// rewrites it for the tree as found, unless it read no directory: then the file already describes the tree.
 func hashRootCached(root string, now time.Time, readDir readDirFunc) (string, error) {
-	h, next, err := hashRootWith(root, loadWalkCache(root), now, readDir)
+	var reads int
+	counting := func(p string) ([]fs.DirEntry, error) {
+		reads++
+		return readDir(p)
+	}
+	h, next, err := hashRootWith(root, loadWalkCache(root), now, counting)
 	if err != nil {
 		return "", err
+	}
+	if reads == 0 {
+		return h, nil
 	}
 	next.Version, next.Root = walkCacheVersion, root
 	// The cache only saves time: a failed write costs the next start a full walk, never a wrong hash.

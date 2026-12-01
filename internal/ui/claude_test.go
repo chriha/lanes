@@ -3,6 +3,7 @@ package ui
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -338,6 +339,51 @@ func TestEndEventWithoutTranscriptHasNoTokens(t *testing.T) {
 			evs := history.For("1")
 			if len(evs) != 1 || evs[0].Event != "finished" || evs[0].Tokens != nil {
 				t.Errorf("history = %+v, want one finished event without tokens", evs)
+			}
+		})
+	}
+}
+
+// An end event of a Claude session carries the last assistant text of its transcript since the session's creation,
+// and the history screen shows it under the event; a session whose transcript has no text records none.
+func TestEndEventCarriesSummary(t *testing.T) {
+	end := time.Date(2026, 11, 1, 15, 4, 0, 0, time.UTC)
+	alive := session.Info{Name: "fix~1", Action: "fix", ItemKey: "1", Created: end.Add(-90 * time.Second)}
+	transcript := `{"type":"assistant","timestamp":"2026-11-01T14:00:00Z","message":{"id":"old","content":[{"type":"text","text":"before the session"}]}}
+{"type":"assistant","timestamp":"2026-11-01T15:03:00Z","message":{"id":"a","content":[{"type":"text","text":"Approved,\n2 nits posted."},{"type":"tool_use","id":"t"}]}}
+{"type":"assistant","timestamp":"2026-11-01T15:03:30Z","message":{"id":"b","content":[{"type":"tool_use","id":"u"}]}}
+`
+	tests := []struct {
+		name       string
+		transcript string
+		want       string
+	}{
+		{"text of the session", transcript, "Approved, 2 nits posted."},
+		{"no text since the start", `{"type":"assistant","timestamp":"2026-11-01T14:00:00Z","message":{"id":"old","content":[{"type":"text","text":"before"}]}}` + "\n", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m, _ := busyModel(t)
+			m.sessions = []session.Info{alive}
+			m.sessByItem["1"] = m.sessions
+			fixClock(t, end)
+			if err := os.WriteFile(withTranscript(t, alive.Name), []byte(tt.transcript), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			dead := alive
+			dead.Dead = true
+			runAll(m.onSessions(sessionsMsg{infos: []session.Info{dead}}))
+
+			evs := history.For("1")
+			if len(evs) != 1 || evs[0].Summary != tt.want {
+				t.Fatalf("history = %+v, want one event with summary %q", evs, tt.want)
+			}
+			m.showHistory()
+			if got := strings.Contains(strings.Join(m.hist, "\n"), tt.want); !got {
+				t.Errorf("history lines = %q, want the summary %q", m.hist, tt.want)
+			}
+			if tt.want == "" && len(m.hist) != 1 {
+				t.Errorf("history lines = %q, want just the event line", m.hist)
 			}
 		})
 	}

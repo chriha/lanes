@@ -229,3 +229,36 @@ func TestLastOf(t *testing.T) {
 		t.Errorf("LastOf of an unknown event = %v, want empty", got)
 	}
 }
+
+// The summary is stored on the event and read back; a line without one (an older file) loads with none.
+func TestSummaryRoundTrip(t *testing.T) {
+	setup(t)
+	Append(Event{Item: "a", Action: "review", Event: "finished", Summary: "approved, 2 nits posted"})
+	Append(Event{Item: "a", Action: "review", Event: "started"})
+	got := For("a")
+	if len(got) != 2 || got[0].Summary != "approved, 2 nits posted" || got[1].Summary != "" {
+		t.Fatalf("history = %+v, want the summary on the first event only", got)
+	}
+	raw, err := os.ReadFile(path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if lines := strings.Split(strings.TrimSpace(string(raw)), "\n"); strings.Contains(lines[1], "summary") {
+		t.Errorf("an empty summary is written: %s", lines[1])
+	}
+}
+
+func TestSummaryOldLine(t *testing.T) {
+	setup(t)
+	if err := os.MkdirAll(filepath.Dir(path()), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	old := `{"time":"2026-11-01T10:00:00Z","item":"a","action":"review","event":"finished","dur":5}` + "\n"
+	if err := os.WriteFile(path(), []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got := For("a")
+	if len(got) != 1 || got[0].Event != "finished" || got[0].Summary != "" {
+		t.Errorf("history = %+v, want the old line loaded without summary", got)
+	}
+}

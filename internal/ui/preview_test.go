@@ -379,3 +379,137 @@ func TestPollPeek(t *testing.T) {
 		})
 	}
 }
+
+// itemPreviewLines is the preview of the first item of view 0 on m, with sessions attached to it, after the
+// preview polled peek (when its name is set); it returns the lines without ANSI codes.
+func itemPreviewLines(t *testing.T, m *Model, peek sessPeekMsg) []string {
+	t.Helper()
+	m.preview_ = true
+	m.views[0].items[0].URL = "https://example.com/1"
+	m.views[0].items[0].Fields = map[string]any{"iid": 1, "branch": "feat", "labels": []string{"a"}, "ci": "passed", "target": "main"}
+	for _, s := range m.sessions {
+		m.sessByItem[s.ItemKey] = append(m.sessByItem[s.ItemKey], s)
+	}
+	if peek.name != "" {
+		m.Update(peek)
+	}
+	out := m.preview()
+	if n := strings.Count(out, "\n"); n != previewH {
+		t.Fatalf("preview has %d lines, want %d", n, previewH)
+	}
+	return strings.Split(strings.TrimSuffix(ansi.Strip(out), "\n"), "\n")
+}
+
+func TestItemPreviewTailsLiveSession(t *testing.T) {
+	now := time.Now()
+	live := session.Info{Name: "fix~1", Action: "fix", ItemKey: "1", Created: now}
+	older := session.Info{Name: "review~1", Action: "review", ItemKey: "1", Created: now.Add(-time.Hour)}
+	dead := session.Info{Name: "fix~1", Action: "fix", ItemKey: "1", Created: now, Dead: true}
+	many := []string{"l1", "l2", "l3", "l4", "l5", "l6", "l7"}
+	tests := []struct {
+		name     string
+		sessions []session.Info
+		peek     sessPeekMsg
+		want     []string // lines the preview must have, trimmed
+		absent   []string // line prefixes it must not have
+	}{
+		{"live session shows its last output lines", []session.Info{live},
+			sessPeekMsg{name: "fix~1", out: many},
+			[]string{"output      l4", "l5", "l6", "l7", "https://example.com/1"}, []string{"l3"}},
+		{"newest live session wins over an older one", []session.Info{live, older},
+			sessPeekMsg{name: "fix~1", out: []string{"newest"}},
+			[]string{"output      newest"}, nil},
+		{"peek of an older session is not shown", []session.Info{live, older},
+			sessPeekMsg{name: "review~1", out: []string{"stale"}},
+			nil, []string{"output", "stale"}},
+		{"peek of another item's session is not shown", []session.Info{live},
+			sessPeekMsg{name: "fix~9", out: []string{"other"}},
+			nil, []string{"output", "other"}},
+		{"finished session shows no output", []session.Info{dead},
+			sessPeekMsg{name: "fix~1", out: []string{"done"}},
+			nil, []string{"output", "done"}},
+		{"no session shows no output", nil,
+			sessPeekMsg{name: "fix~1", out: []string{"x"}},
+			nil, []string{"output", "x"}},
+		{"output is stripped of escape codes", []session.Info{live},
+			sessPeekMsg{name: "fix~1", out: []string{"\x1b[31mred\x1b[0m"}},
+			[]string{"output      red"}, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := sessModel(t, tt.sessions...)
+			lines := itemPreviewLines(t, m, tt.peek)
+			for i := range lines {
+				lines[i] = strings.TrimSpace(lines[i])
+			}
+			for _, w := range tt.want {
+				if !slices.Contains(lines, w) {
+					t.Errorf("preview lacks %q:\n%s", w, strings.Join(lines, "\n"))
+				}
+			}
+			for _, a := range tt.absent {
+				for _, l := range lines {
+					if strings.HasPrefix(l, a) {
+						t.Errorf("preview has %q:\n%s", l, strings.Join(lines, "\n"))
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestItemPreviewSplitsAtHalf(t *testing.T) {
+	m := sessModel(t, session.Info{Name: "fix~1", Action: "fix", ItemKey: "1", Created: time.Now()})
+	lines := itemPreviewLines(t, m, sessPeekMsg{name: "fix~1", out: []string{"a", "b", "c", "d", "e", "f"}})
+	if got := strings.TrimSpace(lines[previewH-1]); got != "f" {
+		t.Errorf("last preview line = %q, want the newest output line:\n%s", got, strings.Join(lines, "\n"))
+	}
+	if got := strings.TrimSpace(lines[0]); !strings.HasPrefix(got, "1") {
+		t.Errorf("first preview line = %q, want the item header:\n%s", got, strings.Join(lines, "\n"))
+	}
+	if got := strings.TrimSpace(lines[previewH-4]); !strings.HasPrefix(got, "output") {
+		t.Errorf("line %d = %q, want the output label:\n%s", previewH-4, got, strings.Join(lines, "\n"))
+	}
+}
+
+func TestPollPeekItemView(t *testing.T) {
+	live := session.Info{Name: "fix~1", Action: "fix", ItemKey: "1", Created: time.Now()}
+	dead := live
+	dead.Dead = true
+	tests := []struct {
+		name     string
+		preview  bool
+		sessions []session.Info
+		want     bool
+	}{
+		{"live session under the cursor", true, []session.Info{live}, true},
+		{"preview closed", false, []session.Info{live}, false},
+		{"finished session", true, []session.Info{dead}, false},
+		{"no session", true, nil, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := sessModel(t, tt.sessions...)
+			for _, s := range tt.sessions {
+				m.sessByItem[s.ItemKey] = append(m.sessByItem[s.ItemKey], s)
+			}
+			m.preview_ = tt.preview
+			if got := m.pollPeek() != nil; got != tt.want {
+				t.Errorf("pollPeek() != nil = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestItemPreviewKeepsTailWithManySessions(t *testing.T) {
+	now := time.Now()
+	var ss []session.Info
+	for _, a := range []string{"a", "b", "c", "d", "e", "f"} {
+		ss = append(ss, session.Info{Name: a + "~1", Action: a, ItemKey: "1", Created: now})
+	}
+	m := sessModel(t, ss...)
+	lines := itemPreviewLines(t, m, sessPeekMsg{name: "a~1", out: []string{"tail"}})
+	if got := strings.TrimSpace(lines[previewH-previewH/2]); got != "output      tail" {
+		t.Errorf("line %d = %q, want the output:\n%s", previewH-previewH/2, got, strings.Join(lines, "\n"))
+	}
+}

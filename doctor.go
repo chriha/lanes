@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -91,6 +92,7 @@ func runDoctor(w io.Writer, e doctorEnv) int {
 		line("ok", "tmux", strings.TrimSpace(out))
 	}
 
+	checkSSHTmux(e, line)
 	checkExecutable(e, line)
 	checkTrust(e, line)
 
@@ -135,6 +137,32 @@ func runDoctor(w io.Writer, e doctorEnv) int {
 		}
 	}
 	return code
+}
+
+// checkSSHTmux checks, over SSH inside tmux, the tmux options that let copy and notifications reach the local
+// terminal: set-clipboard must be on, allow-passthrough on (or all). Elsewhere it prints nothing.
+func checkSSHTmux(e doctorEnv, line func(status, name, msg string)) {
+	if !ui.OverSSH(e.getenv) || e.getenv("TMUX") == "" {
+		return
+	}
+	for _, o := range []struct {
+		opt, why string
+		ok       []string
+	}{
+		{"set-clipboard", "copy (y/Y) over OSC 52", []string{"on"}},
+		{"allow-passthrough", "notifications", []string{"on", "all"}},
+	} {
+		got := "unset"
+		if out, err := e.run("tmux", "show-options", "-gv", o.opt); err == nil && strings.TrimSpace(out) != "" {
+			got = strings.TrimSpace(out)
+		}
+		name := "tmux " + o.opt
+		if slices.Contains(o.ok, got) {
+			line("ok", name, got)
+		} else {
+			line("warn", name, got+", so "+o.why+" cannot reach your local terminal (add `set -g "+o.opt+" on` to ~/.tmux.conf, then `tmux source ~/.tmux.conf`)")
+		}
+	}
 }
 
 // checkExecutable checks that the running lanes binary still exists: Claude hooks call it by that path.

@@ -497,7 +497,37 @@ func (c Config) Poll() time.Duration {
 // StuckAfter is the stuck threshold for the named action's sessions: the action's stuck_after when set, else
 // [settings] stuck_after, else DefaultStuckAfter; 0 = never flag.
 func (c Config) StuckAfter(action string) time.Duration {
-	return 0 // stub
+	if a, ok := c.Action[action]; ok && a.StuckAfter != "" {
+		return parseStuckAfter(a.StuckAfter)
+	}
+	if c.Settings.StuckAfter != "" {
+		return parseStuckAfter(c.Settings.StuckAfter)
+	}
+	return DefaultStuckAfter
+}
+
+// parseStuckAfter reads a validated stuck_after value; an invalid one reads as off (validateStuckAfter rejects it at load).
+func parseStuckAfter(s string) time.Duration {
+	d, err := time.ParseDuration(s)
+	if err != nil || d < 0 {
+		return 0
+	}
+	return d
+}
+
+// validateStuckAfter rejects a stuck_after that is not a non-negative Go duration ("10m", "0").
+func validateStuckAfter(s string) error {
+	if s == "" {
+		return nil
+	}
+	d, err := time.ParseDuration(s)
+	if err != nil {
+		return fmt.Errorf("%q: want a duration such as \"10m\", or \"0\" to turn it off", s)
+	}
+	if d < 0 {
+		return fmt.Errorf("%q: must not be negative", s)
+	}
+	return nil
 }
 
 // PollBlurred is the poll interval while the terminal is unfocused: 5m when unset or invalid, never below Poll().
@@ -632,6 +662,9 @@ func Load() (*Config, error) {
 	if c.Settings.MaxSessions != nil && *c.Settings.MaxSessions < 0 {
 		return nil, fmt.Errorf("%s: settings.max_claude_sessions = %d: must be 0 (no limit) or more", p, *c.Settings.MaxSessions)
 	}
+	if err := validateStuckAfter(c.Settings.StuckAfter); err != nil {
+		return nil, fmt.Errorf("%s: settings.stuck_after = %w", p, err)
+	}
 	if len(c.View) == 0 {
 		return nil, fmt.Errorf("%s: no [[view]] defined", p)
 	}
@@ -676,6 +709,9 @@ func Load() (*Config, error) {
 		}
 		if name == ShellAction {
 			return nil, fmt.Errorf("%s: action %q: the name is reserved for the built-in shell (t); rename the action", p, name)
+		}
+		if err := validateStuckAfter(a.StuckAfter); err != nil {
+			return nil, fmt.Errorf("%s: action %q: stuck_after = %w", p, name, err)
 		}
 		if a.Jump && a.Type == "run" {
 			return nil, fmt.Errorf("%s: action %q: jump needs type session", p, name)
@@ -800,6 +836,7 @@ poll_interval = "30s"
 # no_update_check = true  # never check GitHub (once a day) for a newer lanes release
 # claude_dir = "~/.claude"  # show this Claude profile's usage in the footer (written by a Claude Code mod)
 # max_claude_sessions = 3  # live action sessions (waiting Claude sessions excluded) before starting more asks to confirm (0 = no limit)
+# stuck_after = "10m"      # flag a working Claude session as stuck after this long without a hook event ("0" = off)
 
 # type "auto" picks github for a github.com origin and gitlab otherwise, per project
 # (GitHub Enterprise: set type = "github"). project is detected from the git remote of the

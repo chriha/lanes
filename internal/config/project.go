@@ -124,6 +124,7 @@ const projectTail = `
 # no_update_check = false     # never check GitHub (once a day) for a newer lanes release (default false)
 # claude_dir = "~/.claude"    # show this Claude profile's usage in the footer (default: none)
 # max_claude_sessions = 3     # live action sessions (waiting Claude sessions excluded) before starting more asks to confirm; 0 = no limit (default 3)
+# stuck_after = "10m"         # flag a working Claude session as stuck after this long without a hook event; "0" = off (default 10m)
 
 # ---------------------------------------------------------------------------------------------------------
 # Views: one tab each. A view with the name of a global view replaces it; other names are appended.
@@ -171,6 +172,7 @@ const projectTail = `
 # vars = { dir = "." }        # your own values, available as {{.vars.name}}
 # refresh = false             # run type only: refetch the lists when it finishes (default false)
 # when = 'kind == "pr"'       # filter expression; the action only runs on matching items (default: all)
+# stuck_after = "30m"         # overrides [settings] stuck_after for this action's sessions; "0" = off (default: the settings value)
 # jump = false               # session type only: on one item, attach once started, or if running (default false)
 # on_success = "merge"        # start this action on the same item when the session or run exits 0
 # on_failure = "fix"          # ... or exits non-zero; killed sessions start nothing. Must be an existing action

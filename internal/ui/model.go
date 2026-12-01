@@ -135,6 +135,7 @@ type Model struct {
 	bg       bgCapture                           // the focus-time background query and its reply
 	open     func(string) error                  // nil: the system opener (tests fake it)
 	sockPath string                              // laptop effects socket (WithRemoteEffects); used while the file exists
+	link     link                                // the connection to the laptop, when connected
 	localFx  effects                             // test hook: stands in for this machine's effects under the remote ones
 	fx       effects                             // nil: this machine's clipboard, browser and notifications
 	notifyTo io.Writer                           // where SSH notifications go; nil: stdout (tests fake it)
@@ -806,6 +807,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.rebuild()
 		}
 		return m, tea.Batch(tick(), m.onTickPolls(time.Time(msg)))
+	case pingMsg:
+		m.onPing(msg)
 	case usageMsg:
 		m.usage = msg
 	case usage5hMsg:
@@ -1052,6 +1055,9 @@ func inherit(old, fresh []item.Item) []item.Item {
 // onTickPolls starts the periodic polls a tick is due for; see slowPollDue and peekDue.
 func (m *Model) onTickPolls(now time.Time) tea.Cmd {
 	cmds := []tea.Cmd{m.tickSessions(now)}
+	if m.pingDue(now) {
+		cmds = append(cmds, m.pollPing(now))
+	}
 	slow := m.slowPollDue(now)
 	if slow {
 		m.lastSlow = now
@@ -1545,11 +1551,11 @@ func (m *Model) header() string {
 	}
 	left := sTitle.Render(" "+m.title) + "  " + strings.Join(tabs, "")
 	now := time.Now()
-	right := m.sessionSummary() + m.updateBadge() + strings.Join(m.providerStatuses(now), sDim.Render("  "))
+	right := m.remoteBadge() + m.sessionSummary() + m.updateBadge() + strings.Join(m.providerStatuses(now), sDim.Render("  "))
 	gap := m.width - lipgloss.Width(left) - lipgloss.Width(right) - 1
 	if gap < 1 {
 		// too narrow for every provider: only the one of the current view
-		right = m.sessionSummary() + m.updateBadge()
+		right = m.remoteBadge() + m.sessionSummary() + m.updateBadge()
 		if !m.views[m.cur].builtin() {
 			right += m.styledStatus(m.views[m.cur].cfg.Provider, now)
 		}

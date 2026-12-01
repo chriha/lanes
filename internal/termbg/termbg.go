@@ -12,6 +12,8 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/term"
+
+	"github.com/chriha/lanes/internal/app"
 )
 
 // timeout bounds the wait for the terminal's answer. An answering terminal needs a few milliseconds.
@@ -44,9 +46,29 @@ func Query(termName, tmuxEnv string) (q string, ok bool) {
 // after quietterm.Restore and before anything renders an adaptive color. It waits at most timeout.
 func Settle() {
 	once.Do(func() {
+		if dark, ok := fromBackgroundEnv(os.Getenv(EnvBackground)); ok {
+			lipgloss.SetHasDarkBackground(dark) // `lanes connect` told us what the laptop's terminal looks like
+			return
+		}
 		reply, ok := query(os.Stdout, os.Getenv("TERM"), os.Getenv("TMUX"), timeout)
 		lipgloss.SetHasDarkBackground(pick(reply, ok, os.Getenv("COLORFGBG")))
 	})
+}
+
+// EnvBackground carries the laptop terminal's background ("dark" or "light") to a lanes run by `lanes connect`,
+// which cannot ask through two tmux layers.
+var EnvBackground = strings.ToUpper(app.Name) + "_BACKGROUND"
+
+// fromBackgroundEnv reads "dark" or "light"; ok is false for anything else.
+func fromBackgroundEnv(v string) (dark, ok bool) { return false, false }
+
+// Detect asks the terminal on stdout for its background; ok is false when it cannot be asked or stays silent.
+func Detect() (dark, ok bool) {
+	reply, ok := query(os.Stdout, os.Getenv("TERM"), os.Getenv("TMUX"), timeout)
+	if !ok {
+		return false, false
+	}
+	return ParseDark(reply)
 }
 
 // pick decides dark or light from the terminal's reply, else from COLORFGBG, else dark.

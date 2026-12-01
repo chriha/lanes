@@ -399,14 +399,28 @@ func noServer(out []byte) bool {
 }
 
 // JumpCmd returns a command that attaches to the session: in a popup when the user is inside tmux,
-// otherwise a plain attach (the caller suspends the TUI around it).
+// otherwise a plain attach (the caller suspends the TUI around it). When lanes runs in the UI session of
+// `lanes connect` it already lives in this tmux server, so the client is switched to the session instead of nesting
+// an attach (popup is true: there is nothing to suspend around it).
 func (m *Manager) JumpCmd(name string) (cmd *exec.Cmd, popup bool) {
+	if Connected() {
+		return m.tmux("switch-client", "-t", "="+name), true
+	}
 	attach := fmt.Sprintf("env -u TMUX tmux -L %s -f %s attach -t %s", app.Socket(), shq(m.conf), shq("="+name))
 	if os.Getenv("TMUX") != "" {
 		return exec.Command("tmux", "display-popup", "-E", "-w", "92%", "-h", "92%", attach), true
 	}
 	return m.tmux("attach", "-t", "="+name), false
 }
+
+// Connected reports whether this lanes is the UI of `lanes connect`.
+func Connected() bool { return false }
+
+// UIName is the tmux session `lanes connect` keeps the UI in for dir.
+func UIName(dir string) string { return "" }
+
+// UIAttachCmd returns the command that creates or reattaches the UI session for dir.
+func (m *Manager) UIAttachCmd(dir, exe string, env []string) *exec.Cmd { return nil }
 
 func shq(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 

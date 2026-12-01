@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"runtime/debug"
 	"slices"
 	"sort"
 	"strconv"
@@ -33,14 +34,19 @@ type doctorEnv struct {
 	overrides func() (*config.Overrides, error)
 	dirs      []namedDir
 
+	host    string // the host `lanes doctor <host>` also checks, "" for none
+	version string // the running lanes' version, compared with the host's
+
 	executable func() (string, error)                       // the running lanes binary, as claude hooks will call it
 	trustRoot  func() (root string, always bool, err error) // the trusted project root and how it is trusted
 	configFile func() (global, project string)              // the config files in use; project is "" without a .lanes.toml
 	checkFile  func(path string) error                      // parses one config file on its own
 }
 
-func realDoctorEnv() doctorEnv {
+func realDoctorEnv(host string) doctorEnv {
 	return doctorEnv{
+		host:     host,
+		version:  resolveVersion(version, debug.ReadBuildInfo),
 		lookPath: exec.LookPath,
 		getenv:   os.Getenv,
 		run: func(name string, args ...string) (string, error) {
@@ -92,6 +98,7 @@ func runDoctor(w io.Writer, e doctorEnv) int {
 		line("ok", "tmux", strings.TrimSpace(out))
 	}
 
+	checkRemote(e, line)
 	checkSSHTmux(e, line)
 	checkExecutable(e, line)
 	checkTrust(e, line)
@@ -138,6 +145,10 @@ func runDoctor(w io.Writer, e doctorEnv) int {
 	}
 	return code
 }
+
+// checkRemote checks, for `lanes doctor <host>`, that ssh reaches the host without a prompt and that its lanes runs
+// the same major.minor release as this one, as `lanes connect` needs.
+func checkRemote(e doctorEnv, line func(status, name, msg string)) {}
 
 // checkSSHTmux checks, over SSH inside tmux, the tmux options that let copy and notifications reach the local
 // terminal: set-clipboard must be on, allow-passthrough on (or all). Elsewhere it prints nothing.

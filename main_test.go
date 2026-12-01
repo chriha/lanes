@@ -64,7 +64,7 @@ func TestUsageError(t *testing.T) {
 		{"update", []string{"update"}, false},
 		{"update extra", []string{"update", "x"}, true},
 		{"hook with event", []string{"hook", "Stop"}, false},
-		{"doctor extra", []string{"doctor", "x"}, true},
+		{"doctor extra", []string{"doctor", "x", "y"}, true},
 		{"status extra", []string{"status", "x"}, true},
 		{"init extra", []string{"init", "x"}, true},
 		{"version extra", []string{"version", "x"}, true},
@@ -101,7 +101,7 @@ func fakeEnv(dir string, tty, yes bool, calls *[]string) (env, *bytes.Buffer, *b
 		initApp:   func(string) { rec("initApp") },
 		hook:      func(string) { rec("hook") },
 		status:    func() { rec("status") },
-		doctor:    func() int { rec("doctor"); return 0 },
+		doctor:    func(string) int { rec("doctor"); return 0 },
 		init: func() int {
 			rec("init")
 			return 0

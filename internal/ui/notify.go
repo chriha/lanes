@@ -35,11 +35,11 @@ func notify(title, body string) {
 	switch runtime.GOOS {
 	case "darwin":
 		esc := func(s string) string { return strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(s) }
-		_ = exec.Command("osascript", "-e",
-			`display notification "`+esc(body)+`" with title "`+esc(title)+`"`).Start()
+		_, _ = startReaped(exec.Command("osascript", "-e",
+			`display notification "`+esc(body)+`" with title "`+esc(title)+`"`))
 	default:
 		if p, err := exec.LookPath("notify-send"); err == nil {
-			_ = exec.Command(p, title, body).Start()
+			_, _ = startReaped(exec.Command(p, title, body))
 		}
 	}
 }
@@ -72,5 +72,20 @@ func openURL(u string) error {
 	if runtime.GOOS == "darwin" {
 		opener = "open"
 	}
-	return exec.Command(opener, u).Start()
+	_, err := startReaped(exec.Command(opener, u))
+	return err
+}
+
+// startReaped starts cmd and waits for it in the background so the finished child does not stay a zombie. The
+// returned channel closes once the child has been reaped; callers that do not care may ignore it.
+func startReaped(cmd *exec.Cmd) (<-chan struct{}, error) {
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_ = cmd.Wait() // only reaps: the exit status of a best-effort helper is not reported
+	}()
+	return done, nil
 }

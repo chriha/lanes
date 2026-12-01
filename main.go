@@ -91,7 +91,7 @@ func runTUI(root string, ready func() (update.Checker, string)) int {
 			return nil, err
 		}
 		last := filepath.Join(app.StateRoot(), "last_version")
-		return ui.New(cfg, ui.WithUpdateCheck(updates, upgrade), ui.WithChangelog(update.GitHubNotes(), updates.Current, last), ui.WithSyncOut(out), ui.WithRemoteEffects(remote.SocketPath())), nil
+		return ui.New(cfg, ui.WithUpdateCheck(updates, upgrade), ui.WithChangelog(update.GitHubNotes(), updates.Current, last), ui.WithSyncOut(out), ui.WithRemoteEffects(remote.SocketPath()), ui.WithRemoteHost(os.Getenv(remote.EnvHost))), nil
 	})
 	defer s.Close() // cancels the fetches still running, which stops their provider subprocesses
 	_, err := tea.NewProgram(s, tea.WithOutput(out), tea.WithAltScreen(), tea.WithReportFocus()).Run()

@@ -67,7 +67,9 @@ func main() {
 		initApp: app.Init,
 		hook:    session.RunHook,
 		status:  runStatus,
-		doctor:  func() int { return runDoctor(os.Stdout, realDoctorEnv()) },
+		doctor:  func(host string) int { return runDoctor(os.Stdout, realDoctorEnv(host)) },
+		connect: runConnect,
+		attach:  runAttach,
 		init: func() int {
 			return runInit(os.Stdin, stdinIsTerminal(), os.Stdout, os.Stderr, wd, provider.OriginForge)
 		},
@@ -136,7 +138,9 @@ type env struct {
 	initApp        func(dir string)                                               // app.Init: runs git in the project
 	hook           func(event string)
 	status         func()
-	doctor         func() int
+	doctor         func(host string) int                                        // host is "" or the host `lanes doctor <host>` also checks
+	connect        func(host, dir string) int                                   // `lanes connect`: drives the host's lanes from here
+	attach         func() int                                                   // `lanes connect-host attach`, on the host: the UI session
 	init           func() int                                                   // writes .lanes.toml
 	filterTest     func(expr, view string) int                                  // evaluates expr against a view's cached items
 	tui            func(root string, ready func() (update.Checker, string)) int // checks trust, then ready, loads the config and runs the TUI
@@ -169,6 +173,17 @@ func run(args []string, e env) int {
 	}
 	if cmd == "update" { // reads nothing from the project, so no trust is needed
 		return runUpdate(e)
+	}
+	if cmd == "connect" { // runs ssh only: nothing of this project is read
+		dir := ""
+		if len(args) > 2 {
+			dir = args[2]
+		}
+		return e.connect(args[1], dir)
+	}
+	if cmd == remote.HostCommand && args[1] == "info" { // the host side of connect: where the effects socket goes
+		fmt.Fprintln(e.stdout, remote.SocketPath())
+		return 0
 	}
 	// Nothing below may run git, load the config or start a provider before the project is trusted.
 	root := trust.Root(e.wd)
@@ -231,8 +246,15 @@ func run(args []string, e env) int {
 	}
 	switch cmd {
 	case "doctor":
+		host := ""
+		if len(args) > 1 {
+			host = args[1]
+		}
 		e.initApp(e.wd)
-		return e.doctor()
+		return e.doctor(host)
+	case remote.HostCommand: // attach: the project is trusted by now, and the UI session needs its scope
+		e.initApp(e.wd)
+		return e.attach()
 	case "init":
 		e.initApp(e.wd)
 		code := e.init()
@@ -371,7 +393,24 @@ func usageError(args []string) string {
 	if len(args) == 0 {
 		return ""
 	}
-	want := map[string]int{"hook": 1, "doctor": 0, "init": 0, "status": 0, "version": 0, "--version": 0, "-v": 0, "--untrust": 0, "update": 0}
+	switch args[0] {
+	case "connect":
+		if len(args) < 2 || len(args) > 3 {
+			return remote.ErrNoHost.Error()
+		}
+		return ""
+	case remote.HostCommand:
+		if len(args) != 2 || (args[1] != "info" && args[1] != "attach") {
+			return "usage: " + app.Name + " " + remote.HostCommand + " info|attach"
+		}
+		return ""
+	case "doctor":
+		if len(args) > 2 {
+			return "usage: " + app.Name + " doctor [host]"
+		}
+		return ""
+	}
+	want := map[string]int{"hook": 1, "init": 0, "status": 0, "version": 0, "--version": 0, "-v": 0, "--untrust": 0, "update": 0}
 	if args[0] == "filter" {
 		if _, _, ok := parseFilterTest(args[1:]); !ok {
 			return filterUsage

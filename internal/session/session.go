@@ -3,6 +3,8 @@
 package session
 
 import (
+	"crypto/sha1"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -18,6 +20,7 @@ import (
 
 	"github.com/chriha/lanes/internal/app"
 	"github.com/chriha/lanes/internal/item"
+	"github.com/chriha/lanes/internal/remote"
 )
 
 // Info is one tmux session started by an action. The session name encodes action and item: <action>~<item>.
@@ -399,13 +402,49 @@ func noServer(out []byte) bool {
 }
 
 // JumpCmd returns a command that attaches to the session: in a popup when the user is inside tmux,
-// otherwise a plain attach (the caller suspends the TUI around it).
+// otherwise a plain attach (the caller suspends the TUI around it). When lanes runs in the UI session of
+// `lanes connect` it already lives in this tmux server, so the client is switched to the session instead of nesting
+// an attach (popup is true: there is nothing to suspend around it).
 func (m *Manager) JumpCmd(name string) (cmd *exec.Cmd, popup bool) {
+	if Connected() {
+		return m.tmux("switch-client", "-t", "="+name), true
+	}
 	attach := fmt.Sprintf("env -u TMUX tmux -L %s -f %s attach -t %s", app.Socket(), shq(m.conf), shq("="+name))
 	if os.Getenv("TMUX") != "" {
 		return exec.Command("tmux", "display-popup", "-E", "-w", "92%", "-h", "92%", attach), true
 	}
 	return m.tmux("attach", "-t", "="+name), false
+}
+
+// Connected reports whether this lanes is the UI of `lanes connect`: started by it, inside the tmux server the
+// sessions live in.
+func Connected() bool {
+	return os.Getenv(remote.EnvHost) != "" && os.Getenv("TMUX") != ""
+}
+
+// UIName is the tmux session `lanes connect` keeps the UI in for dir.
+func UIName(dir string) string {
+	sum := sha1.Sum([]byte(dir))
+	return "ui-" + hex.EncodeToString(sum[:])[:8]
+}
+
+// UIAttachCmd returns the command that creates the UI session for dir running exe, or reattaches to it. env
+// ("KEY=value") is set in a new session; exe is shell-quoted, as tmux runs it through sh; the status bar of the UI session is off. The host's own tmux (TMUX)
+// is not inherited, and neither is the connect marker, so sessions started later do not take themselves for the UI.
+func (m *Manager) UIAttachCmd(dir, exe string, env []string) *exec.Cmd {
+	name := UIName(dir)
+	args := []string{"new-session", "-A", "-s", name, "-c", dir}
+	for _, kv := range env {
+		args = append(args, "-e", kv)
+	}
+	args = append(args, shq(exe), ";", "set-option", "-t", name, "status", "off")
+	cmd := m.tmux(args...)
+	for _, kv := range os.Environ() {
+		if k, _, _ := strings.Cut(kv, "="); k != "TMUX" && k != remote.EnvHost {
+			cmd.Env = append(cmd.Env, kv)
+		}
+	}
+	return cmd
 }
 
 func shq(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }

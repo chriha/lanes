@@ -19,6 +19,7 @@ import (
 	"github.com/chriha/lanes/internal/config"
 	"github.com/chriha/lanes/internal/filter"
 	"github.com/chriha/lanes/internal/provider"
+	"github.com/chriha/lanes/internal/remote"
 	"github.com/chriha/lanes/internal/trust"
 	"github.com/chriha/lanes/internal/ui"
 )
@@ -148,7 +149,37 @@ func runDoctor(w io.Writer, e doctorEnv) int {
 
 // checkRemote checks, for `lanes doctor <host>`, that ssh reaches the host without a prompt and that its lanes runs
 // the same major.minor release as this one, as `lanes connect` needs.
-func checkRemote(e doctorEnv, line func(status, name, msg string)) {}
+func checkRemote(e doctorEnv, line func(status, name, msg string)) {
+	if e.host == "" {
+		return
+	}
+	name := "host " + e.host
+	if err := remote.CheckHost(e.host); err != nil {
+		line("fail", name, err.Error())
+		return
+	}
+	if _, err := e.lookPath("ssh"); err != nil {
+		line("fail", name, "ssh not found in PATH")
+		return
+	}
+	args := append([]string{"-o", "BatchMode=yes"}, remote.ProbeArgs(e.host, app.Name+" version")...)
+	out, err := e.run("ssh", args...)
+	if err != nil {
+		line("fail", name, firstLine(out, err)+" (check that `ssh "+e.host+"` works without a password prompt and that "+app.Name+" is on the PATH of a non-interactive login)")
+		return
+	}
+	line("ok", name, "ssh reaches it")
+	rv, err := remote.ParseVersion(out)
+	if err != nil {
+		line("fail", name+" lanes", err.Error())
+		return
+	}
+	if err := remote.CheckVersion(e.version, rv, e.host); err != nil {
+		line("fail", name+" lanes", err.Error())
+		return
+	}
+	line("ok", name+" lanes", rv)
+}
 
 // checkSSHTmux checks, over SSH inside tmux, the tmux options that let copy and notifications reach the local
 // terminal: set-clipboard must be on, allow-passthrough on (or all). Elsewhere it prints nothing.

@@ -3,6 +3,8 @@
 package session
 
 import (
+	"crypto/sha1"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -18,6 +20,7 @@ import (
 
 	"github.com/chriha/lanes/internal/app"
 	"github.com/chriha/lanes/internal/item"
+	"github.com/chriha/lanes/internal/remote"
 )
 
 // Info is one tmux session started by an action. The session name encodes action and item: <action>~<item>.
@@ -413,14 +416,36 @@ func (m *Manager) JumpCmd(name string) (cmd *exec.Cmd, popup bool) {
 	return m.tmux("attach", "-t", "="+name), false
 }
 
-// Connected reports whether this lanes is the UI of `lanes connect`.
-func Connected() bool { return false }
+// Connected reports whether this lanes is the UI of `lanes connect`: started by it, inside the tmux server the
+// sessions live in.
+func Connected() bool {
+	return os.Getenv(remote.EnvHost) != "" && os.Getenv("TMUX") != ""
+}
 
 // UIName is the tmux session `lanes connect` keeps the UI in for dir.
-func UIName(dir string) string { return "" }
+func UIName(dir string) string {
+	sum := sha1.Sum([]byte(dir))
+	return "ui-" + hex.EncodeToString(sum[:])[:8]
+}
 
-// UIAttachCmd returns the command that creates or reattaches the UI session for dir.
-func (m *Manager) UIAttachCmd(dir, exe string, env []string) *exec.Cmd { return nil }
+// UIAttachCmd returns the command that creates the UI session for dir running exe, or reattaches to it. env
+// ("KEY=value") is set in a new session; the status bar of the UI session is off. The host's own tmux (TMUX)
+// is not inherited, and neither is the connect marker, so sessions started later do not take themselves for the UI.
+func (m *Manager) UIAttachCmd(dir, exe string, env []string) *exec.Cmd {
+	name := UIName(dir)
+	args := []string{"new-session", "-A", "-s", name, "-c", dir}
+	for _, kv := range env {
+		args = append(args, "-e", kv)
+	}
+	args = append(args, exe, ";", "set-option", "-t", name, "status", "off")
+	cmd := m.tmux(args...)
+	for _, kv := range os.Environ() {
+		if k, _, _ := strings.Cut(kv, "="); k != "TMUX" && k != remote.EnvHost {
+			cmd.Env = append(cmd.Env, kv)
+		}
+	}
+	return cmd
+}
 
 func shq(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 

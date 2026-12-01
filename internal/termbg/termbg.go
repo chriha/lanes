@@ -60,7 +60,15 @@ func Settle() {
 var EnvBackground = strings.ToUpper(app.Name) + "_BACKGROUND"
 
 // fromBackgroundEnv reads "dark" or "light"; ok is false for anything else.
-func fromBackgroundEnv(v string) (dark, ok bool) { return false, false }
+func fromBackgroundEnv(v string) (dark, ok bool) {
+	switch v {
+	case "dark":
+		return true, true
+	case "light":
+		return false, true
+	}
+	return false, false
+}
 
 // Detect asks the terminal on stdout for its background; ok is false when it cannot be asked or stays silent.
 func Detect() (dark, ok bool) {

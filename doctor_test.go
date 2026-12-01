@@ -455,3 +455,65 @@ func TestDoctorBadThemeColor(t *testing.T) {
 		t.Errorf("output lacks a failing config line with %q\n%s", want, b.String())
 	}
 }
+
+func TestDoctorRemote(t *testing.T) {
+	base := doctorEnv{
+		lookPath: func(name string) (string, error) { return "/usr/bin/" + name, nil },
+		getenv:   func(string) string { return "" },
+		version:  "v1.2.0",
+		host:     "box",
+	}
+	tests := []struct {
+		name    string
+		host    string
+		look    func(string) (string, error)
+		run     func(string, ...string) (string, error)
+		want    []string // substrings of the printed lines, in order
+		wantNot string
+	}{
+		{"no host prints nothing", "", nil, nil, nil, "box"},
+		{"reachable, same release", "box", nil,
+			func(string, ...string) (string, error) { return "lanes v1.2.3\n", nil },
+			[]string{"ok  host box: ssh reaches it", "ok  host box lanes: v1.2.3"}, ""},
+		{"unreachable", "box", nil,
+			func(string, ...string) (string, error) {
+				return "ssh: Could not resolve hostname box\n", errors.New("exit status 255")
+			},
+			[]string{"fail  host box: ssh: Could not resolve hostname box"}, "lanes:"},
+		{"version skew", "box", nil,
+			func(string, ...string) (string, error) { return "lanes v1.3.0\n", nil },
+			[]string{"ok  host box: ssh reaches it", "fail  host box lanes: lanes on box is v1.3.0 but this is v1.2.0"}, ""},
+		{"not lanes", "box", nil,
+			func(string, ...string) (string, error) { return "bash: lanes: command not found\n", nil },
+			[]string{"fail  host box lanes: no lanes version"}, ""},
+		{"no ssh binary", "box", func(string) (string, error) { return "", errors.New("nf") }, nil,
+			[]string{"fail  host box: ssh not found"}, ""},
+		{"option-like host is refused before ssh", "-oProxyCommand=x", nil,
+			func(string, ...string) (string, error) { t.Error("ssh was run"); return "", nil },
+			[]string{"fail  host -oProxyCommand=x: "}, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := base
+			e.host = tt.host
+			if tt.look != nil {
+				e.lookPath = tt.look
+			}
+			e.run = tt.run
+			var b bytes.Buffer
+			checkRemote(e, func(status, name, msg string) { b.WriteString(status + "  " + name + ": " + msg + "\n") })
+			out := b.String()
+			pos := 0
+			for _, w := range tt.want {
+				i := strings.Index(out[pos:], w)
+				if i < 0 {
+					t.Fatalf("output %q lacks %q after offset %d", out, w, pos)
+				}
+				pos += i + len(w)
+			}
+			if tt.wantNot != "" && strings.Contains(out, tt.wantNot) {
+				t.Errorf("output %q contains %q", out, tt.wantNot)
+			}
+		})
+	}
+}

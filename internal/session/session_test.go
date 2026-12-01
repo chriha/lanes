@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/chriha/lanes/internal/app"
+	"github.com/chriha/lanes/internal/remote"
 )
 
 // fakeRun returns a Manager whose tmux calls are answered by fn and recorded in *calls.
@@ -1296,5 +1297,61 @@ func TestReadStateTimestamp(t *testing.T) {
 				t.Errorf("readState = %q, %v; want %q, %v", state, at, tt.wantState, tt.wantAt)
 			}
 		})
+	}
+}
+
+func TestJumpCmdConnected(t *testing.T) {
+	m := &Manager{conf: "/my conf"}
+	tests := []struct {
+		name, host, tmuxEnv string
+		wantSwitch          bool
+	}{
+		{"connected UI session", "box", "/tmp/tmux-1/lanes,1,0", true},
+		{"host set but outside tmux", "box", "", false},
+		{"inside tmux, not connected", "", "/tmp/tmux-1/lanes,1,0", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv(remote.EnvHost, tt.host)
+			t.Setenv("TMUX", tt.tmuxEnv)
+			cmd, popup := m.JumpCmd("fix~1")
+			want := []string{"tmux", "-L", app.Socket(), "-f", "/my conf", "switch-client", "-t", "=fix~1"}
+			if got := slices.Equal(cmd.Args, want); got != tt.wantSwitch {
+				t.Errorf("args = %q, switch-client = %v, want %v", cmd.Args, got, tt.wantSwitch)
+			}
+			if tt.wantSwitch && !popup {
+				t.Error("a switch must not suspend the TUI (popup = false)")
+			}
+		})
+	}
+}
+
+func TestUIName(t *testing.T) {
+	a, b := UIName("/srv/a"), UIName("/srv/b")
+	if a == b || a != UIName("/srv/a") || !strings.HasPrefix(a, "ui-") || len(a) != len("ui-")+8 {
+		t.Errorf("UIName: %q, %q", a, b)
+	}
+}
+
+func TestUIAttachCmd(t *testing.T) {
+	t.Setenv("TMUX", "/tmp/tmux-1/default,1,0")
+	t.Setenv(remote.EnvHost, "box")
+	t.Setenv("KEEP_ME", "1")
+	m := &Manager{conf: "/conf"}
+	name := UIName("/srv/app")
+	cmd := m.UIAttachCmd("/srv/app", "/bin/lanes", []string{remote.EnvHost + "=box", "COLORTERM=truecolor"})
+	want := []string{"tmux", "-L", app.Socket(), "-f", "/conf",
+		"new-session", "-A", "-s", name, "-c", "/srv/app", "-e", remote.EnvHost + "=box", "-e", "COLORTERM=truecolor", "/bin/lanes",
+		";", "set-option", "-t", name, "status", "off"}
+	if !slices.Equal(cmd.Args, want) {
+		t.Errorf("args =\n %q\nwant\n %q", cmd.Args, want)
+	}
+	for _, kv := range cmd.Env {
+		if k, _, _ := strings.Cut(kv, "="); k == "TMUX" || k == remote.EnvHost {
+			t.Errorf("env keeps %s", kv)
+		}
+	}
+	if !slices.Contains(cmd.Env, "KEEP_ME=1") {
+		t.Error("env lost the rest of the environment")
 	}
 }

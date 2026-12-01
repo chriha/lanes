@@ -191,3 +191,23 @@ func TestQuery(t *testing.T) {
 		})
 	}
 }
+
+func TestFromBackgroundEnv(t *testing.T) {
+	tests := []struct {
+		in       string
+		dark, ok bool
+	}{
+		{"dark", true, true},
+		{"light", false, true},
+		{"", false, false},
+		{"Dark", false, false},
+		{"blue", false, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.in, func(t *testing.T) {
+			if dark, ok := fromBackgroundEnv(tt.in); dark != tt.dark || ok != tt.ok {
+				t.Errorf("fromBackgroundEnv(%q) = %v, %v; want %v, %v", tt.in, dark, ok, tt.dark, tt.ok)
+			}
+		})
+	}
+}

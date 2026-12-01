@@ -15,6 +15,7 @@ import (
 
 	"github.com/chriha/lanes/internal/app"
 	"github.com/chriha/lanes/internal/config"
+	"github.com/chriha/lanes/internal/remote"
 	"github.com/chriha/lanes/internal/session"
 	"github.com/chriha/lanes/internal/trust"
 	"github.com/chriha/lanes/internal/update"
@@ -64,7 +65,16 @@ func TestUsageError(t *testing.T) {
 		{"update", []string{"update"}, false},
 		{"update extra", []string{"update", "x"}, true},
 		{"hook with event", []string{"hook", "Stop"}, false},
-		{"doctor extra", []string{"doctor", "x"}, true},
+		{"doctor with a host", []string{"doctor", "box"}, false},
+		{"connect host", []string{"connect", "box"}, false},
+		{"connect host dir", []string{"connect", "box", "/srv/app"}, false},
+		{"connect without host", []string{"connect"}, true},
+		{"connect too many", []string{"connect", "box", "/a", "/b"}, true},
+		{"connect-host info", []string{"connect-host", "info"}, false},
+		{"connect-host attach", []string{"connect-host", "attach"}, false},
+		{"connect-host other", []string{"connect-host", "x"}, true},
+		{"connect-host bare", []string{"connect-host"}, true},
+		{"doctor extra", []string{"doctor", "x", "y"}, true},
 		{"status extra", []string{"status", "x"}, true},
 		{"init extra", []string{"init", "x"}, true},
 		{"version extra", []string{"version", "x"}, true},
@@ -101,7 +111,7 @@ func fakeEnv(dir string, tty, yes bool, calls *[]string) (env, *bytes.Buffer, *b
 		initApp:   func(string) { rec("initApp") },
 		hook:      func(string) { rec("hook") },
 		status:    func() { rec("status") },
-		doctor:    func() int { rec("doctor"); return 0 },
+		doctor:    func(string) int { rec("doctor"); return 0 },
 		init: func() int {
 			rec("init")
 			return 0
@@ -882,4 +892,47 @@ func TestRunSilentCommandsKeepWalkCache(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestRunConnect(t *testing.T) {
+	t.Run("connect needs no trust and reads nothing of the project", func(t *testing.T) {
+		var calls []string
+		e, _, _ := fakeEnv(t.TempDir(), true, true, &calls)
+		var host, dir string
+		e.connect = func(h, d string) int { host, dir = h, d; return 7 }
+		if code := run([]string{"connect", "box", "/srv/app"}, e); code != 7 {
+			t.Errorf("code = %d, want connect's 7", code)
+		}
+		if host != "box" || dir != "/srv/app" {
+			t.Errorf("connect(%q, %q), want (box, /srv/app)", host, dir)
+		}
+		if len(calls) != 0 {
+			t.Errorf("calls = %q, want none (no trust dialog, no initApp)", calls)
+		}
+	})
+	t.Run("connect-host info prints the socket path without trust", func(t *testing.T) {
+		var calls []string
+		e, stdout, _ := fakeEnv(t.TempDir(), true, true, &calls)
+		if code := run([]string{"connect-host", "info"}, e); code != 0 {
+			t.Fatalf("code = %d", code)
+		}
+		if got := strings.TrimSpace(stdout.String()); got != remote.SocketPath() {
+			t.Errorf("printed %q, want %q", got, remote.SocketPath())
+		}
+		if len(calls) != 0 {
+			t.Errorf("calls = %q, want none", calls)
+		}
+	})
+	t.Run("attach goes through the trust gate and initApp", func(t *testing.T) {
+		var calls []string
+		e, _, _ := fakeEnv(t.TempDir(), true, true, &calls)
+		e.attach = func() int { calls = append(calls, "attach"); return 0 }
+		t.Setenv("XDG_STATE_HOME", t.TempDir())
+		if code := run([]string{"connect-host", "attach"}, e); code != 0 {
+			t.Fatalf("code = %d", code)
+		}
+		if got := strings.Join(calls, " "); got != "ask initApp attach" {
+			t.Errorf("calls = %q, want ask initApp attach", got)
+		}
+	})
 }

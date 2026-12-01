@@ -4,7 +4,6 @@ import (
 	"encoding/base64"
 	"fmt"
 	"io"
-	"os"
 	"os/exec"
 	"runtime"
 	"strings"
@@ -46,7 +45,7 @@ func (m *Model) copy(text string) error {
 	if m.clip != nil {
 		return m.clip(text)
 	}
-	return copyText(goosName, OverSSH(m.env), exec.LookPath, runClipTool, os.Stdout, text)
+	return copyText(goosName, OverSSH(m.env), exec.LookPath, runClipTool, m.termOut(), text)
 }
 
 // copyOut puts text on the clipboard (the m.clip hook in tests) and says so as "copied <first>", plus "copied N

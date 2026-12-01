@@ -12,7 +12,11 @@ import (
 // notify raises a notification: an escape sequence to the local terminal over SSH, else a desktop
 // notification. A write failure becomes an error notice.
 func (m *Model) notify(title, body string) {
-	sent, err := notifyRemote(m.env, m.notifyTo, title, body)
+	out := m.notifyTo
+	if out == nil {
+		out = m.termOut()
+	}
+	sent, err := notifyRemote(m.env, out, title, body)
 	switch {
 	case err != nil:
 		m.say(lvErr, "notify: "+err.Error())
@@ -30,7 +34,7 @@ func notifyRemote(env func(string) string, w io.Writer, title, body string) (boo
 	if w == nil {
 		w = os.Stdout
 	}
-	_, err := io.WriteString(w, oscNotify(title, body, env("TMUX") != ""))
+	_, err := w.Write([]byte(oscNotify(title, body, env("TMUX") != ""))) // not io.WriteString: SyncOut embeds a file whose WriteString would skip the lock
 	return true, err
 }
 

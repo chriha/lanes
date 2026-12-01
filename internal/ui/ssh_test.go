@@ -138,3 +138,16 @@ func TestOpenOverSSHCopiesTheURL(t *testing.T) {
 		})
 	}
 }
+
+func TestSSHSequencesGoThroughTheProgramOutput(t *testing.T) {
+	m, _ := busyModel(t)
+	var out bytes.Buffer
+	m.syncOut = &SyncOut{dst: &out}
+	m.getenv = envMap(map[string]string{"SSH_CONNECTION": "x"})
+	m.notify("T", "B")
+	m.copy("hi")
+	want := oscNotify("T", "B", false) + "\x1b]52;c;aGk=\a"
+	if out.String() != want {
+		t.Errorf("wrote %q, want %q", out.String(), want)
+	}
+}

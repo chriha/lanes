@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"io"
 	"os"
 	"strings"
 )
@@ -17,6 +18,15 @@ func (m *Model) env(key string) string {
 		return m.getenv(key)
 	}
 	return os.Getenv(key)
+}
+
+// termOut is where escape sequences for the terminal go: the program's output under its lock, so a sequence never
+// lands inside a frame, else stdout.
+func (m *Model) termOut() io.Writer {
+	if m.syncOut != nil {
+		return m.syncOut
+	}
+	return os.Stdout
 }
 
 // oscClean strips what could end or alter an escape sequence from provider-supplied text: control characters

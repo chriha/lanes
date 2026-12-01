@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"errors"
 	"io"
 	"net/url"
 	"os"
@@ -9,19 +10,10 @@ import (
 	"strings"
 )
 
-// notify raises a notification: an escape sequence to the local terminal over SSH, else a desktop
-// notification. A write failure becomes an error notice.
+// notify raises a notification through the effects. A failure becomes an error notice.
 func (m *Model) notify(title, body string) {
-	out := m.notifyTo
-	if out == nil {
-		out = m.termOut()
-	}
-	sent, err := notifyRemote(m.env, out, title, body)
-	switch {
-	case err != nil:
+	if err := m.effects().Notify(title, body); err != nil {
 		m.say(lvErr, "notify: "+err.Error())
-	case !sent:
-		notify(title, body)
 	}
 }
 
@@ -60,7 +52,8 @@ func (m *Model) openItemURL(raw string) {
 		m.say(lvWarn, "not opened: only http(s) URLs can be opened")
 		return
 	}
-	if m.open == nil && OverSSH(m.env) {
+	err = m.effects().Open(raw)
+	if errors.Is(err, errNoBrowser) {
 		if err := m.copy(raw); err != nil {
 			m.say(lvErr, "copy: "+err.Error())
 			return
@@ -68,11 +61,7 @@ func (m *Model) openItemURL(raw string) {
 		m.say(lvInfo, "no browser on this host: URL copied")
 		return
 	}
-	open := m.open
-	if open == nil {
-		open = openURL
-	}
-	if err := open(raw); err != nil {
+	if err != nil {
 		m.say(lvErr, "open failed: "+err.Error())
 	}
 }

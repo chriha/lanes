@@ -148,6 +148,7 @@ func (m *Model) preview() string {
 		if tailing {
 			budget = previewH - tailH
 		}
+		extra = extra[:min(len(extra), budget)] // many sessions must not push the tail out of the pane
 		if room := budget - len(extra); len(lines) > room {
 			if jobs >= room && room > 0 {
 				jobsLine := lines[jobs]

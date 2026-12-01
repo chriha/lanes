@@ -500,3 +500,16 @@ func TestPollPeekItemView(t *testing.T) {
 		})
 	}
 }
+
+func TestItemPreviewKeepsTailWithManySessions(t *testing.T) {
+	now := time.Now()
+	var ss []session.Info
+	for _, a := range []string{"a", "b", "c", "d", "e", "f"} {
+		ss = append(ss, session.Info{Name: a + "~1", Action: a, ItemKey: "1", Created: now})
+	}
+	m := sessModel(t, ss...)
+	lines := itemPreviewLines(t, m, sessPeekMsg{name: "a~1", out: []string{"tail"}})
+	if got := strings.TrimSpace(lines[previewH-tailH]); got != "output      tail" {
+		t.Errorf("line %d = %q, want the output:\n%s", previewH-tailH, got, strings.Join(lines, "\n"))
+	}
+}

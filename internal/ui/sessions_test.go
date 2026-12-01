@@ -710,3 +710,29 @@ func TestSessionsRowFitsWidthWhenRightSideIsWide(t *testing.T) {
 		}
 	}
 }
+
+func TestBadgeOfUsesTheActionsStuckThreshold(t *testing.T) {
+	m := &Model{cfg: &config.Config{
+		Settings: config.Settings{StuckAfter: "10m"},
+		Action: map[string]config.Action{
+			"build": {StuckAfter: "0"},
+			"fix":   {StuckAfter: "1m"},
+		},
+	}}
+	quiet := time.Now().Add(-5 * time.Minute)
+	tests := []struct {
+		action, want string
+	}{
+		{"review", "◐ review: working"}, // global 10m
+		{"build", "◐ build: working"},   // 0 = off
+		{"fix", "⚠ fix: stuck 5m"},      // action override
+	}
+	for _, tt := range tests {
+		t.Run(tt.action, func(t *testing.T) {
+			s := session.Info{Action: tt.action, Claude: "working", Since: quiet}
+			if got := m.badgeOf(s).Text; got != tt.want {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+		})
+	}
+}

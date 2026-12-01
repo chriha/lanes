@@ -11,6 +11,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/chriha/lanes/internal/config"
+	"github.com/chriha/lanes/internal/item"
 	"github.com/chriha/lanes/internal/session"
 )
 
@@ -215,16 +216,11 @@ func (m *Model) sessionsAttention() (n int) {
 }
 
 // age is a compact duration: 42s, 5m, 3h, 2d.
-func age(d time.Duration) string {
-	switch {
-	case d < time.Minute:
-		return fmt.Sprintf("%ds", int(d.Seconds()))
-	case d < time.Hour:
-		return fmt.Sprintf("%dm", int(d.Minutes()))
-	case d < 24*time.Hour:
-		return fmt.Sprintf("%dh", int(d.Hours()))
-	}
-	return fmt.Sprintf("%dd", int(d.Hours()/24))
+func age(d time.Duration) string { return session.Age(d) }
+
+// badgeOf is the badge of session s, flagged stuck by its action's threshold.
+func (m *Model) badgeOf(s session.Info) item.Badge {
+	return s.Badge(time.Now(), m.cfg.StuckAfter(s.Action))
 }
 
 // sessionsList is the list area of the sessions view: one row per session, newest first, listHeight lines.
@@ -267,7 +263,7 @@ func (m *Model) sessionLine(r sessionRow, selected bool) string {
 		cur = st(sMark).Render("▌") + st(lipgloss.NewStyle()).Render(" ")
 	}
 	sp := st(lipgloss.NewStyle()).Render("  ")
-	badge := r.info.Badge()
+	badge := m.badgeOf(r.info)
 	right := st(badgeStyle(badge.Kind)).Render(badge.Text) + sp + st(sDim).Render(age(time.Since(r.info.Created)))
 	if r.orphan {
 		right += sp + st(sDim).Render("(not in any view)")

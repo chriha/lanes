@@ -202,7 +202,7 @@ func (m *Model) sessionPreview() []string {
 	}
 	r := rows[m.sessCursor]
 	kv := func(k, v string) string { return " " + sDim.Render(fmt.Sprintf("%-12s", k)) + v }
-	b := r.info.Badge()
+	b := m.badgeOf(r.info)
 	lines := []string{
 		kv("session", sText.Render(r.info.Name)),
 		kv("action", sText.Render(r.info.Action)),
@@ -235,7 +235,7 @@ func (m *Model) sessionPreview() []string {
 func (m *Model) previewSessions(it item.Item) []string {
 	var out []string
 	for _, s := range m.sessionsOf(it) {
-		b := s.Badge()
+		b := m.badgeOf(s)
 		out = append(out, " "+sDim.Render(fmt.Sprintf("%-12s", "session"))+badgeStyle(b.Kind).Render(b.Text)+sDim.Render("  since "+s.Created.Format("15:04")))
 	}
 	evs := history.For(session.Key(it.ID))

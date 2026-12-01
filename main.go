@@ -174,6 +174,12 @@ func run(args []string, e env) int {
 	if cmd == "" && e.isTTY { // the TUI checks trust behind its first frame: the walk can take seconds
 		return e.tui(root, e.ready)
 	}
+	if cmd == "hook" && session.InSession() {
+		// A session lanes started has its project's trust already, though its cwd (a git worktree) is a root of its own:
+		// no trust check, so no walk of the project tree on every Claude hook call.
+		e.hook(args[1])
+		return 0
+	}
 	trusted, hash, err := trust.Check(root)
 	switch cmd {
 	case "version", "--version", "-v": // never prompts; the update hint reads the project's cache, so only when trusted
@@ -183,9 +189,8 @@ func run(args []string, e env) int {
 			printUpdateHint(e)
 		}
 		return 0
-	case "hook": // called by Claude inside sessions: never prompts, does nothing untrusted
-		// A session lanes started has its project's trust already, though its cwd (a git worktree) is a root of its own.
-		if trusted || session.InSession() {
+	case "hook": // called by Claude: never prompts, does nothing untrusted (sessions lanes started were handled above)
+		if trusted {
 			e.hook(args[1])
 		}
 		return 0

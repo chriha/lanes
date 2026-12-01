@@ -372,3 +372,54 @@ func TestHashRootIgnoresFailedCacheWrite(t *testing.T) {
 		t.Errorf("hash with an unwritable state dir = %q, want the full walk's %q", got, want)
 	}
 }
+
+func TestHashRootRewritesCacheOnlyWhenDirsWereRead(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	root, written := walkFixture(t)
+	readFile := func() string {
+		t.Helper()
+		b, err := os.ReadFile(walkCachePath(root))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+
+	first, _ := cachedHash(t, root, written)
+	before := readFile()
+
+	// An unchanged tree reads no directory: the file stays as it is (its Written time would differ if rewritten).
+	second, read := cachedHash(t, root, written.Add(time.Minute))
+	if read != nil {
+		t.Fatalf("unchanged tree read %v, want none", read)
+	}
+	if second != first {
+		t.Errorf("hash of an unchanged tree changed: %q -> %q", first, second)
+	}
+	if got := readFile(); got != before {
+		t.Errorf("cache file rewritten for an unchanged tree:\n%s\nwas\n%s", got, before)
+	}
+
+	// A directory read (here a changed one) rewrites it, and the hash is the full walk's.
+	mustWrite(t, filepath.Join(root, "c", ".lanes.toml"), "c = 1\n")
+	third, read := cachedHash(t, root, written.Add(2*time.Minute))
+	if len(read) == 0 {
+		t.Fatal("changed tree read no directory")
+	}
+	if got := readFile(); got == before {
+		t.Error("cache file not rewritten after a directory was read")
+	}
+	if want := uncachedHash(t, root); third != want {
+		t.Errorf("hash = %q, want the full walk's %q", third, want)
+	}
+
+	// A directory re-read only because its mtime is inside the racy window still rewrites it.
+	after := readFile()
+	setMtime(t, root, "c", written.Add(2*time.Minute))
+	if _, read := cachedHash(t, root, written.Add(3*time.Minute)); len(read) == 0 {
+		t.Fatal("racy directory was not re-read")
+	}
+	if got := readFile(); got == after {
+		t.Error("cache file not rewritten after a racy directory was read")
+	}
+}

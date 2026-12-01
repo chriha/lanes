@@ -149,7 +149,8 @@ does not ask again there. Anything else — an empty answer, other text, `esc`, 
   project from a script — no subcommand, flag or environment variable; a person has to type `yes`.
 - **Silent commands.** `lanes status` and the Claude Code hooks (`lanes hook`) never ask: in an untrusted project
   `status` prints nothing and the hooks do nothing, except in a session `lanes` started itself (its working
-  directory, e.g. a git worktree, may be a root of its own).
+  directory, e.g. a git worktree, may be a root of its own). In such a session the hooks skip the trust check
+  entirely, so they never walk the project tree.
 - **Untrust.** `lanes --untrust` removes the current project root's entry, whether it is a hash or always, prints
   `<root> is no longer trusted` (or `<root> was not trusted` when there was no entry) and exits 0; the next start
   shows the dialog again. It runs before any git, config or provider, needs no terminal and never asks, so scripts
@@ -160,9 +161,10 @@ does not ask again there. Anything else — an empty answer, other text, `esc`, 
   nothing: `lanes` reports the error and leaves the file alone rather than overwriting it.
 - **The walk cache** in `trust-walk/` in the state directory holds, per project root, the directories under it, their
   modification times and which of them hold a `.lanes.toml`, so the next start reads only the directories that
-  changed instead of walking the whole tree. It holds no trust decision and no file contents: every `.lanes.toml` it
-  finds is read and hashed again on each start. A missing, corrupt or outdated cache file just means a full walk, so
-  it is safe to delete any of them, or the whole directory, at any time.
+  changed instead of walking the whole tree. `lanes status` and `lanes hook` use it too. The file is only rewritten
+  when a walk read at least one directory, so an unchanged tree costs no write. It holds no trust decision and no
+  file contents: every `.lanes.toml` it finds is read and hashed again on each start. A missing, corrupt or outdated
+  cache file just means a full walk, so it is safe to delete any of them, or the whole directory, at any time.
 
 ## Full reference
 

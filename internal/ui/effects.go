@@ -3,6 +3,8 @@ package ui
 import (
 	"errors"
 	"os/exec"
+
+	"github.com/chriha/lanes/internal/remote"
 )
 
 // errNoBrowser is what Open reports when the host cannot show a page itself (an SSH login without an opener).
@@ -28,7 +30,14 @@ func (m *Model) effects() effects {
 	if m.fx != nil {
 		return m.fx
 	}
-	return localEffects{m}
+	var local effects = localEffects{m}
+	if m.localFx != nil {
+		local = m.localFx
+	}
+	if m.socketUp() {
+		return remoteEffects{remote.NewClient(m.sockPath), local}
+	}
+	return local
 }
 
 func (e localEffects) Copy(text string) error {

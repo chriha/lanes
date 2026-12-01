@@ -19,6 +19,7 @@ import (
 	"github.com/chriha/lanes/internal/config"
 	"github.com/chriha/lanes/internal/provider"
 	"github.com/chriha/lanes/internal/quietterm"
+	"github.com/chriha/lanes/internal/remote"
 	"github.com/chriha/lanes/internal/session"
 	"github.com/chriha/lanes/internal/termbg"
 	"github.com/chriha/lanes/internal/trust"
@@ -88,7 +89,7 @@ func runTUI(root string, ready func() (update.Checker, string)) int {
 			return nil, err
 		}
 		last := filepath.Join(app.StateRoot(), "last_version")
-		return ui.New(cfg, ui.WithUpdateCheck(updates, upgrade), ui.WithChangelog(update.GitHubNotes(), updates.Current, last), ui.WithSyncOut(out)), nil
+		return ui.New(cfg, ui.WithUpdateCheck(updates, upgrade), ui.WithChangelog(update.GitHubNotes(), updates.Current, last), ui.WithSyncOut(out), ui.WithRemoteEffects(remote.SocketPath())), nil
 	})
 	defer s.Close() // cancels the fetches still running, which stops their provider subprocesses
 	_, err := tea.NewProgram(s, tea.WithOutput(out), tea.WithAltScreen(), tea.WithReportFocus()).Run()

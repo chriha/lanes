@@ -29,7 +29,13 @@ type Settings struct {
 	ClaudeDir     string `toml:"claude_dir"`      // Claude config dir whose usage the footer shows, e.g. ~/.claude
 	// MaxSessions caps the live sessions actions start before lanes asks to confirm; nil = unset (see SessionLimit).
 	MaxSessions *int `toml:"max_claude_sessions"`
+	// StuckAfter is how long a working Claude session may go without a hook event before it is flagged stuck, as a
+	// duration string; empty = DefaultStuckAfter, "0" = off. An action's own stuck_after wins (see Config.StuckAfter).
+	StuckAfter string `toml:"stuck_after"`
 }
+
+// DefaultStuckAfter is the stuck threshold when neither the settings nor the action set one.
+const DefaultStuckAfter = 10 * time.Minute
 
 // SessionLimit is how many live action sessions lanes starts without asking: 3 when unset, 0 = no limit.
 func (s Settings) SessionLimit() int {
@@ -209,6 +215,8 @@ type Action struct {
 	// Follow-ups started on the same item when this action's session or run exits: 0 → OnSuccess, else OnFailure.
 	OnSuccess string `toml:"on_success"`
 	OnFailure string `toml:"on_failure"`
+
+	StuckAfter string `toml:"stuck_after"` // duration after which a quiet working session is flagged stuck; "0" = off; empty = the [settings] value
 
 	WhenFilter *filter.Filter `toml:"-"` // compiled When; filled by CompileWhen (config load), nil on a hand-built action
 }
@@ -484,6 +492,12 @@ func (c Config) Poll() time.Duration {
 		return 30 * time.Second
 	}
 	return d
+}
+
+// StuckAfter is the stuck threshold for the named action's sessions: the action's stuck_after when set, else
+// [settings] stuck_after, else DefaultStuckAfter; 0 = never flag.
+func (c Config) StuckAfter(action string) time.Duration {
+	return 0 // stub
 }
 
 // PollBlurred is the poll interval while the terminal is unfocused: 5m when unset or invalid, never below Poll().

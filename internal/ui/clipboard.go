@@ -7,6 +7,8 @@ import (
 	"os/exec"
 	"runtime"
 	"strings"
+
+	tea "github.com/charmbracelet/bubbletea"
 )
 
 var goosName = runtime.GOOS
@@ -47,45 +49,38 @@ func (m *Model) copy(text string) error {
 
 // copyOut puts text on the clipboard (the m.clip hook in tests) and says so as "copied <first>", plus "copied N
 // <noun>" for several; a failure becomes a "copy: <err>" error notice.
-func (m *Model) copyOut(text, first string, n int, noun string) {
-	if err := m.copy(text); err != nil {
-		m.say(lvErr, "copy: "+err.Error())
-		return
-	}
-	m.say(lvInfo, "copied "+first)
-	if n > 1 {
-		m.say(lvInfo, fmt.Sprintf("copied %d %s", n, noun))
-	}
+func (m *Model) copyOut(text, first string, n int, noun string) tea.Cmd {
+	return m.do(pendingFx{kind: fxCopy, a: text, first: first, n: n, noun: noun})
 }
 
 // copyIDs copies the IDs of the marked items (else the cursor item), space-separated, and sets the notice.
-func (m *Model) copyIDs() {
+func (m *Model) copyIDs() tea.Cmd {
 	var ids []string
 	for _, it := range m.targets() {
 		ids = append(ids, it.ID)
 	}
 	if len(ids) == 0 {
-		return
+		return nil
 	}
-	m.copyOut(strings.Join(ids, " "), ids[0], len(ids), "IDs")
+	return m.copyOut(strings.Join(ids, " "), ids[0], len(ids), "IDs")
 }
 
 // copyURLs copies the URLs of the marked items (else the cursor item), one per line, skipping items without one.
-func (m *Model) copyURLs() {
+func (m *Model) copyURLs() tea.Cmd {
 	var urls []string
 	for _, it := range m.targets() {
 		if it.URL != "" {
 			urls = append(urls, it.URL)
 		}
 	}
-	m.copyURLList(urls)
+	return m.copyURLList(urls)
 }
 
 // copyURLList copies urls newline-separated; with none it warns and leaves the clipboard alone.
-func (m *Model) copyURLList(urls []string) {
+func (m *Model) copyURLList(urls []string) tea.Cmd {
 	if len(urls) == 0 {
 		m.say(lvWarn, "nothing to copy: no URL")
-		return
+		return nil
 	}
-	m.copyOut(strings.Join(urls, "\n"), urls[0], len(urls), "URLs")
+	return m.copyOut(strings.Join(urls, "\n"), urls[0], len(urls), "URLs")
 }

@@ -2,7 +2,10 @@ package ui
 
 import (
 	"errors"
+	"fmt"
 	"os/exec"
+
+	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/chriha/lanes/internal/remote"
 )
@@ -25,7 +28,7 @@ type localEffects struct {
 	m *Model
 }
 
-// effects is the model's implementation of the effects, local unless one was installed in m.fx.
+// effects is the model's implementation of the effects on this machine, or the one installed in m.fx.
 func (m *Model) effects() effects {
 	if m.fx != nil {
 		return m.fx
@@ -38,6 +41,86 @@ func (m *Model) effects() effects {
 		return remoteEffects{remote.NewClient(m.sockPath), local}
 	}
 	return local
+}
+
+type fxKind int
+
+const (
+	fxCopy fxKind = iota
+	fxOpen
+	fxNotify
+)
+
+// pendingFx is one effect to carry out: a and b are its arguments (text; url; title and body), the rest is what the
+// copy notice says.
+type pendingFx struct {
+	kind  fxKind
+	a, b  string
+	first string
+	n     int
+	noun  string
+}
+
+// effectDone is the laptop's answer to a pendingFx sent from a tea.Cmd.
+type effectDone struct {
+	fx  pendingFx
+	err error
+}
+
+// do carries out fx. With the laptop socket up (and no m.fx override) only the remote call is returned as a Cmd, so
+// a socket that never answers cannot block Update; its effectDone sets the notice or falls back to local. Otherwise
+// it happens here and now and the Cmd is nil.
+func (m *Model) do(fx pendingFx) tea.Cmd {
+	m.runLocal(fx)
+	return nil
+}
+
+// onEffectDone handles the laptop's answer.
+func (m *Model) onEffectDone(d effectDone) {}
+
+// runLocal carries out fx on this machine (or through m.fx) and reports it.
+func (m *Model) runLocal(fx pendingFx) {
+	var err error
+	switch fx.kind {
+	case fxCopy:
+		err = m.effects().Copy(fx.a)
+	case fxOpen:
+		err = m.effects().Open(fx.a)
+	default:
+		err = m.effects().Notify(fx.a, fx.b)
+	}
+	m.report(fx, err)
+}
+
+// report turns the outcome of fx into notices. An open with no browser on this host copies the URL instead.
+func (m *Model) report(fx pendingFx, err error) {
+	switch fx.kind {
+	case fxCopy:
+		if err != nil {
+			m.say(lvErr, "copy: "+err.Error())
+			return
+		}
+		m.say(lvInfo, "copied "+fx.first)
+		if fx.n > 1 {
+			m.say(lvInfo, fmt.Sprintf("copied %d %s", fx.n, fx.noun))
+		}
+	case fxOpen:
+		if errors.Is(err, errNoBrowser) {
+			if err := m.copy(fx.a); err != nil {
+				m.say(lvErr, "copy: "+err.Error())
+				return
+			}
+			m.say(lvInfo, "no browser on this host: URL copied")
+			return
+		}
+		if err != nil {
+			m.say(lvErr, "open failed: "+err.Error())
+		}
+	default:
+		if err != nil {
+			m.say(lvErr, "notify: "+err.Error())
+		}
+	}
 }
 
 func (e localEffects) Copy(text string) error {

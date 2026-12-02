@@ -1,20 +1,19 @@
 package ui
 
 import (
-	"errors"
 	"io"
 	"net/url"
 	"os"
 	"os/exec"
 	"runtime"
 	"strings"
+
+	tea "github.com/charmbracelet/bubbletea"
 )
 
 // notify raises a notification through the effects. A failure becomes an error notice.
-func (m *Model) notify(title, body string) {
-	if err := m.effects().Notify(title, body); err != nil {
-		m.say(lvErr, "notify: "+err.Error())
-	}
+func (m *Model) notify(title, body string) tea.Cmd {
+	return m.do(pendingFx{kind: fxNotify, a: title, b: body})
 }
 
 // notifyRemote writes the notification as an escape sequence to w (stdout when nil) when env describes an SSH
@@ -46,24 +45,13 @@ func notify(title, body string) {
 
 // openItemURL opens an item's URL with m.open (the system opener when unset), but only if it is an
 // http(s) URL with a host: provider data must not reach the opener as file:, custom schemes or options.
-func (m *Model) openItemURL(raw string) {
+func (m *Model) openItemURL(raw string) tea.Cmd {
 	u, err := url.Parse(raw)
 	if err != nil || (!strings.EqualFold(u.Scheme, "http") && !strings.EqualFold(u.Scheme, "https")) || u.Host == "" {
 		m.say(lvWarn, "not opened: only http(s) URLs can be opened")
-		return
+		return nil
 	}
-	err = m.effects().Open(raw)
-	if errors.Is(err, errNoBrowser) {
-		if err := m.copy(raw); err != nil {
-			m.say(lvErr, "copy: "+err.Error())
-			return
-		}
-		m.say(lvInfo, "no browser on this host: URL copied")
-		return
-	}
-	if err != nil {
-		m.say(lvErr, "open failed: "+err.Error())
-	}
+	return m.do(pendingFx{kind: fxOpen, a: raw})
 }
 
 // openURL opens a URL in the default browser.

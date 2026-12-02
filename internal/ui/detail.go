@@ -125,14 +125,11 @@ func (m *Model) keyDetail(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		if s == "Y" {
 			if u == "" {
-				m.copyURLList(nil)
-			} else {
-				m.copyURLList([]string{u})
+				return m, m.copyURLList(nil)
 			}
-		} else {
-			m.openItemURL(u)
+			return m, m.copyURLList([]string{u})
 		}
-		return m, nil
+		return m, m.openItemURL(u)
 	}
 	if len(ths) == 0 {
 		return m.keyHelp(k)

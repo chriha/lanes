@@ -32,32 +32,6 @@ func LaptopHandler() remote.Handler {
 	}
 }
 
-// remoteEffects asks the laptop first and falls back to local when the socket does not answer. A laptop that
-// answers "no" is reported, not retried here.
-type remoteEffects struct {
-	c     *remote.Client
-	local effects
-}
-
-func (r remoteEffects) Copy(text string) error {
-	return fallback(r.c.Copy(text), func() error { return r.local.Copy(text) })
-}
-
-func (r remoteEffects) Open(url string) error {
-	return fallback(r.c.Open(url), func() error { return r.local.Open(url) })
-}
-
-func (r remoteEffects) Notify(title, body string) error {
-	return fallback(r.c.Notify(title, body), func() error { return r.local.Notify(title, body) })
-}
-
-func fallback(err error, local func() error) error {
-	if errors.Is(err, remote.ErrUnavailable) {
-		return local()
-	}
-	return err
-}
-
 // socketUp reports whether the laptop socket file exists.
 func (m *Model) socketUp() bool {
 	if m.sockPath == "" {

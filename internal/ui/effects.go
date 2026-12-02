@@ -37,9 +37,6 @@ func (m *Model) effects() effects {
 	if m.localFx != nil {
 		local = m.localFx
 	}
-	if m.socketUp() {
-		return remoteEffects{remote.NewClient(m.sockPath), local}
-	}
 	return local
 }
 
@@ -71,12 +68,33 @@ type effectDone struct {
 // a socket that never answers cannot block Update; its effectDone sets the notice or falls back to local. Otherwise
 // it happens here and now and the Cmd is nil.
 func (m *Model) do(fx pendingFx) tea.Cmd {
-	m.runLocal(fx)
-	return nil
+	if m.fx != nil || !m.socketUp() {
+		m.runLocal(fx)
+		return nil
+	}
+	c := remote.NewClient(m.sockPath) // plain values only: the Cmd runs off the Update goroutine
+	return func() tea.Msg {
+		var err error
+		switch fx.kind {
+		case fxCopy:
+			err = c.Copy(fx.a)
+		case fxOpen:
+			err = c.Open(fx.a)
+		default:
+			err = c.Notify(fx.a, fx.b)
+		}
+		return effectDone{fx, err}
+	}
 }
 
-// onEffectDone handles the laptop's answer.
-func (m *Model) onEffectDone(d effectDone) {}
+// onEffectDone handles the laptop's answer: no answer at all runs the effect here, anything else is the result.
+func (m *Model) onEffectDone(d effectDone) {
+	if errors.Is(d.err, remote.ErrUnavailable) {
+		m.runLocal(d.fx)
+		return
+	}
+	m.report(d.fx, d.err)
+}
 
 // runLocal carries out fx on this machine (or through m.fx) and reports it.
 func (m *Model) runLocal(fx pendingFx) {

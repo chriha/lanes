@@ -24,6 +24,7 @@ you what each session is doing (running, working, asking a question, waiting for
 
 - [Using lanes](docs/usage.md) — views, filters, sorting, groups, navigation, search, the command line, badges, preview, snoozing
 - [Actions](docs/actions.md) — session, shell and run actions, templates, multi-select, `when`, chaining, `on_enter`, notifications
+- [Remote](docs/remote.md) — driving a server's lanes from your laptop with `lanes connect`: clipboard, browser, notifications and latency
 - [Claude Code](docs/claude.md) — session status from Claude's hooks, resuming, usage in the footer, the agent view
 - [Providers](docs/providers.md) — gitlab, github, github-issues, linear, auto and the `command` provider
 - [Configuration](docs/configuration.md) — global and project config, profiles, trusting a project, the full reference, theme, where things live
@@ -164,6 +165,7 @@ Besides the TUI, `lanes` has these commands:
 | `lanes init`     | write a commented `.lanes.toml` to the current directory; asks before overwriting one, with a backup (see [Global and project config](docs/configuration.md#global-and-project-config)); asks for trust first, like the TUI |
 | `lanes doctor`   | check tmux, the forge CLIs, `claude` and the lanes binary (for hooks), the trust state, the global and project config, and the state dirs (see [Troubleshooting](docs/troubleshooting.md#troubleshooting)); asks for trust first, like the TUI |
 | `lanes filter test '<expr>' [--view <name>]` | run a filter expression against the cached items of a view (the first one, or `--view`), print `match` or `no match` per item and, for a non-match, the failed top-level `&&` / `\|\|` / `!` operand (see [Filters](docs/usage.md#filters)); never fetches; asks for trust first, like `doctor`; exits 2 when the expression does not compile |
+| `lanes connect <host> [dir]` | drive the lanes running on a server from here, with the clipboard, browser and notifications on this machine (see [Remote](docs/remote.md)); `lanes doctor <host>` checks ssh and the remote version |
 | `lanes status`   | print the current project's sessions that need input (see [tmux and lanes](docs/how-it-works.md#tmux-and-lanes)); prints nothing in an untrusted project and never asks |
 | `lanes update`   | upgrade a Homebrew install (see [Updates](#updates)); reads nothing from the project, so it never asks for trust |
 | `lanes --version`| print the version (also `lanes -v`); never asks for trust                                 |

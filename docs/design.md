@@ -111,7 +111,7 @@ an env var).
 - Reload: trust check, `config.Load` and provider construction run in a `tea.Cmd`; the old config stays active
   until its `reloadedMsg` lands, which cancels the old config's in-flight fetches (their results are dropped by
   fetch generation) and fetches every provider at once.
-- Jump into a session: `tmux display-popup` / `switch-client` when inside tmux, `attach` otherwise.
+- Jump into a session: `tmux display-popup` when inside tmux (also under `lanes connect`), `attach` otherwise.
 - **Agent view** (`A` on an item or on the sessions tab) — a full-screen animated diagram of a Claude
   session as a dense dashboard: a full-height session column as the lead's dashboard (context bar, effort meter,
   tool-call sparkline over 15 min, hook states on a `┆` timeline, counters incl. the token split, the lead's 5h share and agent counts,

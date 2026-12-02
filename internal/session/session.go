@@ -402,13 +402,9 @@ func noServer(out []byte) bool {
 }
 
 // JumpCmd returns a command that attaches to the session: in a popup when the user is inside tmux,
-// otherwise a plain attach (the caller suspends the TUI around it). When lanes runs in the UI session of
-// `lanes connect` it already lives in this tmux server, so the client is switched to the session instead of nesting
-// an attach (popup is true: there is nothing to suspend around it).
+// otherwise a plain attach (the caller suspends the TUI around it). The UI session of `lanes connect` counts as
+// inside tmux, so detaching from the session closes only the popup instead of the only client (and the ssh).
 func (m *Manager) JumpCmd(name string) (cmd *exec.Cmd, popup bool) {
-	if Connected() {
-		return m.tmux("switch-client", "-t", "="+name), true
-	}
 	attach := fmt.Sprintf("env -u TMUX tmux -L %s -f %s attach -t %s", app.Socket(), shq(m.conf), shq("="+name))
 	if os.Getenv("TMUX") != "" {
 		return exec.Command("tmux", "display-popup", "-E", "-w", "92%", "-h", "92%", attach), true

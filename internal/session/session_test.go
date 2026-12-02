@@ -1304,23 +1304,25 @@ func TestJumpCmdConnected(t *testing.T) {
 	m := &Manager{conf: "/my conf"}
 	tests := []struct {
 		name, host, tmuxEnv string
-		wantSwitch          bool
+		wantPopup           bool
 	}{
 		{"connected UI session", "box", "/tmp/tmux-1/lanes,1,0", true},
 		{"host set but outside tmux", "box", "", false},
-		{"inside tmux, not connected", "", "/tmp/tmux-1/lanes,1,0", false},
+		{"inside tmux, not connected", "", "/tmp/tmux-1/lanes,1,0", true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Setenv(remote.EnvHost, tt.host)
 			t.Setenv("TMUX", tt.tmuxEnv)
 			cmd, popup := m.JumpCmd("fix~1")
-			want := []string{"tmux", "-L", app.Socket(), "-f", "/my conf", "switch-client", "-t", "=fix~1"}
-			if got := slices.Equal(cmd.Args, want); got != tt.wantSwitch {
-				t.Errorf("args = %q, switch-client = %v, want %v", cmd.Args, got, tt.wantSwitch)
+			if slices.Contains(cmd.Args, "switch-client") {
+				t.Errorf("args = %q, must never switch the client", cmd.Args)
 			}
-			if tt.wantSwitch && !popup {
-				t.Error("a switch must not suspend the TUI (popup = false)")
+			if popup != tt.wantPopup {
+				t.Errorf("popup = %v, want %v", popup, tt.wantPopup)
+			}
+			if got := slices.Contains(cmd.Args, "display-popup"); got != tt.wantPopup {
+				t.Errorf("args = %q, display-popup = %v, want %v", cmd.Args, got, tt.wantPopup)
 			}
 		})
 	}

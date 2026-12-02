@@ -87,10 +87,11 @@ func (m *Model) onSessions(msg sessionsMsg) tea.Cmd {
 	}
 	m.sessByItem = map[string][]session.Info{}
 	alive := map[string]bool{}
+	var chains []tea.Cmd // notifications to the laptop, then the follow-ups
 	for _, s := range msg.infos {
 		alive[s.Name] = !s.Dead
 		if p, ok := prev[s.Name]; ok && !m.cfg.Settings.NoNotify {
-			m.maybeNotify(p, s)
+			chains = append(chains, m.maybeNotify(p, s))
 		}
 		if p, ok := prev[s.Name]; ok && !p.Dead && s.Dead {
 			ev := "finished"
@@ -113,7 +114,6 @@ func (m *Model) onSessions(msg sessionsMsg) tea.Cmd {
 	m.sessions = msg.infos
 	m.keepSessMarks(prev)
 	m.restoreSessCursor(sel)
-	var chains []tea.Cmd
 	for _, s := range ended {
 		chains = append(chains, m.chain(s.Action, s.ItemKey, s.Exit))
 	}
@@ -1053,17 +1053,18 @@ func (m *Model) itemOf(key string) (item.Item, bool) {
 	return item.Item{}, false
 }
 
-func (m *Model) maybeNotify(prev, cur session.Info) {
+func (m *Model) maybeNotify(prev, cur session.Info) tea.Cmd {
 	switch {
 	case !prev.Dead && cur.Dead && cur.Exit == 0:
-		m.notify(app.Name+": "+cur.Action+" finished", m.itemLabel(cur.ItemKey))
+		return m.notify(app.Name+": "+cur.Action+" finished", m.itemLabel(cur.ItemKey))
 	case !prev.Dead && cur.Dead:
-		m.notify(fmt.Sprintf("%s: %s failed (%d)", app.Name, cur.Action, cur.Exit), m.itemLabel(cur.ItemKey))
+		return m.notify(fmt.Sprintf("%s: %s failed (%d)", app.Name, cur.Action, cur.Exit), m.itemLabel(cur.ItemKey))
 	case prev.Claude != cur.Claude && cur.Claude == "asking":
-		m.notify(app.Name+": "+cur.Action+" has a question", m.itemLabel(cur.ItemKey))
+		return m.notify(app.Name+": "+cur.Action+" has a question", m.itemLabel(cur.ItemKey))
 	case prev.Claude != cur.Claude && cur.Claude == "waiting":
-		m.notify(app.Name+": "+cur.Action+" is waiting for you", m.itemLabel(cur.ItemKey))
+		return m.notify(app.Name+": "+cur.Action+" is waiting for you", m.itemLabel(cur.ItemKey))
 	}
+	return nil
 }
 
 // sessionSummary is the header's at-a-glance count of live sessions that need attention.

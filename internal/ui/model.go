@@ -828,6 +828,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.syncAgents()
 		}
 		return m, tea.Batch(chains, m.drainAuto()) // a session that ended frees room for a queued on_enter start
+	case effectDone:
+		m.onEffectDone(msg)
 	case agentPollMsg:
 		return m, m.onAgentPoll(msg)
 	case agentSnapMsg:
@@ -1319,12 +1321,12 @@ func (m *Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, m.refreshAll()
 	case "o":
 		if n > 0 {
-			m.openItemURL(m.items()[m.cursor].URL)
+			return m, m.openItemURL(m.items()[m.cursor].URL)
 		}
 	case "y":
-		m.copyIDs()
+		return m, m.copyIDs()
 	case "Y":
-		m.copyURLs()
+		return m, m.copyURLs()
 	case "enter":
 		if n > 0 && m.sess != nil {
 			return m, m.jump(m.items()[m.cursor])

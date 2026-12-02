@@ -5,7 +5,38 @@ queue live on the server and keep running when you disconnect; the screen, the c
 notifications are yours. Plain `lanes` is unchanged: this is an opt-in mode.
 
 You need lanes installed on both machines, with the same major and minor release, and `ssh <host>` working without a
-password prompt.
+password prompt. See [Setting up the host](#setting-up-the-host).
+
+## Setting up the host
+
+On the server:
+
+1. **Install lanes and tmux** (≥ 3.2), as in [Install](../README.md#install). Use the same major and minor release
+   as on the laptop.
+2. **Put lanes on the `PATH` of a non-interactive ssh command.** `connect` runs `ssh <host> 'lanes version'` without
+   an interactive shell, so a `PATH` set only for interactive shells (for example after the
+   `case $- in *i*) ;; *) return;; esac` early return in `.bashrc`) does not count. That is common for
+   `~/.local/bin`, `~/go/bin` and `/home/linuxbrew/.linuxbrew/bin`. Check from the laptop:
+
+   ```sh
+   ssh devbox 'lanes version'
+   ```
+
+   If it reports `command not found`, add the directory to `PATH` before that early return in `.bashrc`, or in
+   `~/.zshenv` for zsh.
+3. **Allow unix-socket forwarding in sshd.** `connect` forwards a socket with `-R` (and
+   `StreamLocalBindUnlink=yes`). The sshd default, `AllowStreamLocalForwarding yes`, allows it. A hardened
+   `sshd_config` with `AllowStreamLocalForwarding no` or `DisableForwarding yes` does not: the UI still runs, but
+   copy, open and notifications fall back to the [OSC sequences](troubleshooting.md#running-lanes-on-a-server-over-ssh)
+   and the header shows `⇄ <host> ✗`.
+4. **Configure lanes and the providers there.** The UI is the host's lanes, so it reads the host's config
+   (`~/.config/lanes/config.toml`, the project's `.lanes.toml`) and uses the host's logins: `glab` / `gh`, `claude` and whatever
+   your actions run.
+
+On the laptop, set up key-based ssh to the host with no password or passphrase prompt (an ssh agent is fine).
+
+Then check both ends: `lanes doctor <host>` on the laptop checks ssh and the remote version, and `lanes doctor` on
+the host checks tmux and the rest.
 
 ## Connecting
 

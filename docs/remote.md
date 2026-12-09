@@ -111,6 +111,26 @@ lanes doctor devbox
 
 adds checks for the host to the usual ones: that `ssh` reaches it without a prompt, and the lanes version it runs.
 
+## When the UI shows "Pane is dead"
+
+The UI on the host started and exited at once, most often because of a config it cannot load (a broken global
+config or `.lanes.toml`, or a provider that fails at startup). The host's tmux server keeps finished panes, so you
+see `Pane is dead` instead of the error, and deleting the session does not help: the next `connect` creates it again
+and it dies the same way.
+
+See the error by starting the UI on the host without tmux, or by checking the config there:
+
+```sh
+ssh -t devbox 'cd ~/work/proj && LANES_REMOTE_HOST=devbox lanes'
+ssh devbox 'cd ~/work/proj && lanes doctor'
+```
+
+Fix the cause, then kill the dead session, since `connect` reattaches to it rather than starting a new UI:
+
+```sh
+ssh devbox 'tmux -L lanes-<project> kill-session -t ui-<hash>'   # names: tmux -L lanes-<project> ls
+```
+
 ## Limits
 
 - One host per `connect`.

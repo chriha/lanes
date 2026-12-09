@@ -26,6 +26,8 @@ a failing line in parentheses.
   add it to the action's `vars`.
 - **The list is empty** — the filter excludes everything, or its fields don't exist for that provider. Press
   `F` to look at the filter, or `:filter reset`.
+- **`lanes connect` shows `Pane is dead`** — the lanes UI on the host fails at startup, usually its config; see
+  [When the UI shows "Pane is dead"](remote.md#when-the-ui-shows-pane-is-dead).
 - **Start fresh** — delete `~/.local/state/lanes` and `~/.cache/lanes` (and the config if you want the
   defaults back). Running sessions: `tmux -L lanes-<project> kill-server`.
 

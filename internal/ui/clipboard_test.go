@@ -6,8 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
-
 	"github.com/chriha/lanes/internal/item"
 )
 
@@ -105,15 +103,15 @@ func TestCopyURLs(t *testing.T) {
 		})
 	}
 
-	t.Run("builtin wins over a keymap binding", func(t *testing.T) {
+	t.Run("a keymap binding replaces the built-in", func(t *testing.T) {
 		m, _ := busyModel(t)
 		m.views[m.cur].items[0].URL = "https://x/1"
 		m.cfg.Keymap = map[string]string{"Y": "review"}
 		var got []string
 		m.clip = func(s string) error { got = append(got, s); return nil }
-		cmd := press(m, "Y")
-		if cmd != nil || len(m.busy) != 0 || len(got) != 1 {
-			t.Errorf("cmd %v, busy %v, copied %q; want the copy only", cmd, m.busy, got)
+		press(m, "Y")
+		if len(m.busy) == 0 || len(got) != 0 {
+			t.Errorf("busy %v, copied %q; want the action only", m.busy, got)
 		}
 	})
 	t.Run("queue tab", func(t *testing.T) {
@@ -152,7 +150,7 @@ func TestDetailCopyURL(t *testing.T) {
 			m := detailModel(t, tt.prov)
 			var got []string
 			m.clip = func(s string) error { got = append(got, s); return nil }
-			_, cmd := m.key(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("d")})
+			_, cmd := keySeq(m, " ", "i", "d")
 			if cmd != nil {
 				m.Update(cmd())
 			}

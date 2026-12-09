@@ -51,7 +51,7 @@ look at a list, press a key, and the work starts in the background in a session 
   first paint comes from a disk cache so startup is instant.
 - **Vim navigation** — `h j k l`, `gg`/`G`, `ctrl-d`/`ctrl-u`, `/` search, `:` command line.
 - **One-key actions** — bind any shell command to a key; templated with the item's fields.
-- **Multi-select** — mark items with `space`, run an action on all of them, with a confirmation.
+- **Multi-select** — mark items with `V`, run an action on all of them, with a confirmation.
 - **Auto-run on arrival** — a view can start an action by itself on each item that newly enters it (`on_enter`).
 - **Interactive sessions** — actions run in detached tmux sessions on a private tmux server; jump in, interact,
   detach. Your shell, your environment.
@@ -62,8 +62,8 @@ look at a list, press a key, and the work starts in the background in a session 
   shown in the footer.
 - **In-app filter editing** — change a view's filter, or create/delete views, without leaving the UI.
 - **Item history** — per-item log of which actions ran, when and how they ended.
-- **Notes** — your own note per item (`N`), shown in every view, usable in filters and templates.
-- **Snooze** — put an item aside (`z`) until a time or until it changes; it leaves every view until then.
+- **Notes** — your own note per item (`<leader>in`), shown in every view, usable in filters and templates.
+- **Snooze** — put an item aside (`<leader>z`) until a time or until it changes; it leaves every view until then.
 - **Agent view** — `A` shows a Claude session as a live, scrollable neon dashboard: which agents run, who spawned
   whom, their model, effort, context use and current tool.
 - **Preview pane** — details of the selected item, its sessions and last run.

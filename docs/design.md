@@ -35,7 +35,7 @@ an env var).
   on its first fetch after start or a config reload (in the background, so building it runs no `git`): `github` for a `github.com` origin, `gitlab` for any other host, so the global default config works in both kinds of
   repo; or `command` provider: any shell command printing a JSON array of items, plus an optional `detail` command that
   prints one item's `{description, jobs, threads, comments}` for the details screen (item id in `$LANES_ITEM_ID`,
-  run on `d` only, never with the list poll). Items are generic: `{id, title, url, fields{...}}`.
+  run on `<leader>id` only, never with the list poll). Items are generic: `{id, title, url, fields{...}}`.
 - **View** — name + provider + filter expression + columns + optional keymap overrides. Switch views with
   `tab`/`shift-tab`, `1-9`, or `:view <name>`.
 - **Filter** — `expr` expression evaluated client-side over item fields, e.g.
@@ -86,9 +86,11 @@ an env var).
  : command line      / filter      ? help
 ```
 
-- Vim keys: `h j k l`, `gg G`, `ctrl-d/u`, `space` mark, `V` mark all, `esc` clear.
+- Vim keys: `h j k l`, `gg G`, `ctrl-d/u`, `V` mark, `<leader>ma` mark all, `esc` clear. Every key is a named
+  built-in command; `[keymap]` binds vim-notation sequences (`<leader>` = `[settings] leader`, default space) to
+  built-ins and actions, the user's binding winning (`internal/keys`).
 - `/` fuzzy filter, `:` command line, `?` help, `enter` open session/jump in, `o` open URL, `x` close session
-  (always confirms), `X` interrupt the session's command and keep its output (confirm; again: SIGKILL), `R` refresh, `i` item history, `d` item details (every field untruncated, CI jobs one per line, plus description, pipeline, threads and comments fetched on demand; `J`/`K` thread cursor, `enter`/`space` fold one, `za`/`zA` fold/unfold all), `n` jump to the next session asking/waiting (asking first, oldest
+  (always confirms), `X` interrupt the session's command and keep its output (confirm; again: SIGKILL), `R` refresh, `<leader>ih` item history, `<leader>id` item details (every field untruncated, CI jobs one per line, plus description, pipeline, threads and comments fetched on demand; `J`/`K` thread cursor, `enter`/`space` fold one, `za`/`zA` fold/unfold all), `n` jump to the next session asking/waiting (asking first, oldest
   first, cycles), `S` sessions tab (the last tab: every session, also of items no longer listed; jump / close / interrupt, marks, search, preview), `A` agent view
   (below), `q` quit.
 - Live: background poll (default 30s) diffs into the list, preserving cursor + marks. First paint from disk

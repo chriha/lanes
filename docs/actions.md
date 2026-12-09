@@ -10,7 +10,9 @@ r = "review"
 run = 'claude "/review {{.url}}"'
 ```
 
-Pressing `r` runs `review` on the marked items, or on the item under the cursor if nothing is marked.
+Pressing `r` runs `review` on the marked items, or on the item under the cursor if nothing is marked. Keys are
+sequences in vim notation, such as `"<leader>rr" = "review"`, and may replace a built-in key (see
+[Keys](usage.md#keys)).
 
 Every action accepts:
 
@@ -55,10 +57,10 @@ can still read the output. Stop a running command with `X` (the session stays wi
 
 ## Shell sessions
 
-`t` opens a plain shell for the item under the cursor: your `$SHELL`, interactive, in the directory you started
+`<leader>t` opens a plain shell for the item under the cursor: your `$SHELL`, interactive, in the directory you started
 `lanes` in, as the session `shell~<item id>`. It works with no config and jumps right in. Marks are ignored. If the
-item already has a live shell, `t` jumps into it; if the shell has ended (`exit`), it shows as `✓ shell` (or
-`✗ shell (n)`) and the next `t` restarts it. Close it with `x` and remove finished ones with `:prune`, like any
+item already has a live shell, `<leader>t` jumps into it; if the shell has ended (`exit`), it shows as `✓ shell` (or
+`✗ shell (n)`) and the next `<leader>t` restarts it. Close it with `x` and remove finished ones with `:prune`, like any
 other session. `shell` is a reserved action name: a config action called `shell` fails to load.
 
 ## Run actions
@@ -117,7 +119,7 @@ no longer needed: it gives the same output as `{{.x}}`. `cwd` is a directory, no
 go in unchanged.
 
 A missing field or variable is an error shown in the footer; nothing runs. The message names the missing field and the item's
-identifier field (`iid` on GitLab, `number` on GitHub, `key` on Linear, otherwise `id`); `p` shows the item's fields:
+identifier field (`iid` on GitLab, `number` on GitHub, `key` on Linear, otherwise `id`); `P` shows the item's fields:
 
 ```text
 action work-tickets: no field "iid"; this item's identifier is "key" (see fields with p)
@@ -125,7 +127,7 @@ action work-tickets: no field "iid"; this item's identifier is "key" (see fields
 
 ## Running on many items
 
-Mark items with `space` (or `V` for all), then press the action key. Because this is easy to do by accident,
+Mark items with `V` (or `<leader>ma` for all), then press the action key. Because this is easy to do by accident,
 multi-item runs always ask first:
 
 ```text
@@ -161,7 +163,7 @@ footer `queued N`. The multi-item prompt (and `confirm = "single"`) still asks f
   sessions as well one prompt (`Close 2 session(s) and drop 1 from the queue?`) covers both.
 - **Memory only.** The queue is lost on quit; start the action again after a restart.
 
-`t` never waits: a shell starts at once, whatever the count. [Chained](#chaining-actions-on_success-on_failure)
+`<leader>t` never waits: a shell starts at once, whatever the count. [Chained](#chaining-actions-on_success-on_failure)
 follow-ups and [run actions](#run-actions) never queue. A negative value fails the config load.
 
 ## Restricting actions (`when`)
@@ -249,7 +251,7 @@ when = '"auto-review" in labels'   # optional gate: only items with this label a
 - **Queue view.** The tab before the sessions tab, `queue`, lists the queue: one row per entry, oldest first, `on_enter` starts and
   [starts you queued by hand](#running-on-many-items) alike, each the normal item row with `queued <action>`.
   The built-in tabs (`queue`, then `sessions`) are set apart from the views as a group by one `¦`, none between them. `Q` jumps to it from anywhere (`1`-`9` address the configured views only). The tab is muted, and shows a count only while entries wait; it is always there, and an empty queue shows an empty-state line.
-  Navigation, marks, search, `o`, `y`, `Y`, `enter` and `d` work as in other views. `r` starts the entry under the
+  Navigation, marks, search, `o`, `y`, `Y`, `enter` and `<leader>id` work as in other views. `r` starts the entry under the
   cursor (or the marked ones) now, past the limit, without asking or jumping, and takes it off the queue; an
   entry whose item is busy, already runs the action or no longer matches its `when` is reported and dropped. In
   this view `r` wins over an action bound to `r`. `x` drops the entry under the cursor (or the marked ones) from
@@ -312,13 +314,13 @@ positive duration or is set without `on_enter`.
   reachable. It is built in: not configurable, and `:newview` / `:delview` do not touch it.
   - `enter` jumps in, `A` opens the session's [agent view](claude.md#agent-view) (closing it returns here), `j`/`k`,
     `gg`/`G`, `ctrl-d`/`ctrl-u` move.
-  - `space` marks a session (marks follow the session, survive the refresh and drop when it ends); `x` closes
+  - `V` marks a session (marks follow the session, survive the refresh and drop when it ends); `x` closes
     and `X` interrupts the marked sessions, or the one under the cursor, with the same confirmations as above.
   - `/` filters the rows by label; `esc` clears the marks and the search. The cursor stays on its session
     across refreshes.
-  - `p` toggles a preview of the session: name, action, state, age, working directory and its last output
+  - `P` toggles a preview of the session: name, action, state, age, working directory and its last output
     lines, plus the item's title and URL when a view lists the item; orphan sessions get one too.
-  - Item keys (`o`, `y`, `N`, `t`, …) and configured action keys do nothing here.
+  - Item keys (`o`, `y`, `<leader>in`, `<leader>t`, …) and configured action keys do nothing here.
   - `q` quits (after confirming) as on any tab; there is no separate screen to go back from.
 - **Resume** — `gr` (or `:resume`) starts the item's newest finished Claude session again, see
   [Resuming a Claude session](claude.md#resuming-a-claude-session).

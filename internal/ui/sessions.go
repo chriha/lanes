@@ -126,41 +126,36 @@ func (m *Model) openSessions() {
 	m.switchView(m.viewIndex(func(v *view) bool { return v.sessions }))
 }
 
-// sessionsPass says whether the sessions view leaves key s to the list's handling: quitting, switching views,
-// the command line, search, help, refresh, the next session asking and the preview. Every other key it does not
-// handle itself does nothing there, so item keys and actions never run from it.
-func sessionsPass(s string) bool {
-	switch s {
-	case "ctrl+c", "q", "l", "tab", "right", "h", "shift+tab", "left", "Q", "S", ":", "/", "?", "R", "ctrl+r", "n", "p":
+// sessionsPass says whether the sessions view leaves built-in command name to the list's handling: quitting,
+// switching views, the command line, search, help, refresh, the next session asking and the preview. Every other
+// command it does not handle itself does nothing there, so item commands and actions never run from it.
+func sessionsPass(name string) bool {
+	switch name {
+	case "quit", "next_view", "prev_view", "queue_view", "sessions_view", "command_line", "search", "help", "refresh",
+		"reload_config", "next_asking", "toggle_preview":
 		return true
 	}
-	return len(s) == 1 && s[0] >= '1' && s[0] <= '9'
+	return false
 }
 
-// keySessions handles key s on the sessions view; false when it leaves s alone.
-func (m *Model) keySessions(s string) (tea.Cmd, bool) {
-	g := m.pendingG
-	m.pendingG = false
+// keySessions runs built-in command name on the sessions view; false when it leaves name alone.
+func (m *Model) keySessions(name string) (tea.Cmd, bool) {
 	rows := m.sessionRows()
 	var cmd tea.Cmd
-	switch s {
-	case "j", "down":
+	switch name {
+	case "down":
 		m.sessCursor++
-	case "k", "up":
+	case "up":
 		m.sessCursor--
-	case "ctrl+d":
+	case "half_down":
 		m.sessCursor += m.listHeight() / 2
-	case "ctrl+u":
+	case "half_up":
 		m.sessCursor -= m.listHeight() / 2
-	case "g":
-		if g {
-			m.sessCursor = 0
-		} else {
-			m.pendingG = true
-		}
-	case "G":
+	case "top":
+		m.sessCursor = 0
+	case "bottom":
 		m.sessCursor = len(rows) - 1
-	case " ":
+	case "mark":
 		if m.sessCursor < len(rows) {
 			s := rows[m.sessCursor].info
 			if m.sessMarked(s) {
@@ -173,7 +168,7 @@ func (m *Model) keySessions(s string) (tea.Cmd, bool) {
 			}
 			m.sessCursor++
 		}
-	case "esc":
+	case "clear":
 		sel := m.selectedSession()
 		m.sessMarks = map[string]time.Time{}
 		if m.query != "" {
@@ -182,19 +177,19 @@ func (m *Model) keySessions(s string) (tea.Cmd, bool) {
 			m.rebuild()
 		}
 		m.restoreSessCursor(sel)
-	case "enter":
+	case "jump":
 		if name := m.selectedSession(); name != "" && m.sess != nil {
 			cmd = m.jumpTo(name)
 		}
-	case "x":
+	case "close_sessions":
 		if t := m.sessionTargets(); len(t) > 0 {
 			cmd = m.killSessions(t)
 		}
-	case "X":
+	case "interrupt_sessions":
 		if t := m.sessionTargets(); len(t) > 0 {
 			cmd = m.interruptSessions(t)
 		}
-	case "A":
+	case "agent_view":
 		if m.sessCursor < len(rows) {
 			cmd = m.agentsOfSession(rows[m.sessCursor].info)
 		}

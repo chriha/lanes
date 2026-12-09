@@ -7,7 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 
@@ -21,6 +21,7 @@ import (
 	"github.com/chriha/lanes/internal/config"
 	"github.com/chriha/lanes/internal/filter"
 	"github.com/chriha/lanes/internal/item"
+	"github.com/chriha/lanes/internal/keys"
 	"github.com/chriha/lanes/internal/notes"
 	"github.com/chriha/lanes/internal/provider"
 	"github.com/chriha/lanes/internal/seen"
@@ -124,7 +125,9 @@ type Model struct {
 	search   textinput.Model
 	query    string
 	cmdline  textinput.Model
-	pendingG bool
+	pending  []string  // keys typed of a sequence that is not complete yet (<leader>…, g…)
+	km       *keys.Map // resolved bindings of kmCfg
+	kmCfg    *config.Config
 	links    links // the pairs among m.data, rebuilt with the views
 	notice   string
 	level    level                               // how the footer draws notice
@@ -1107,9 +1110,6 @@ func (m *Model) fetchStale(interval time.Duration) tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
-// builtinKeys cannot be rebound through [keymap].
-const builtinKeys = "jkgGhlVqRoidxXtpnNFSyzmAQ/:? "
-
 // level is how severe a footer notice is: it picks the notice's colour.
 type level int
 
@@ -1189,9 +1189,10 @@ func (m *Model) onReloaded(msg reloadedMsg) tea.Cmd {
 	m.cancelFetches() // their results belong to the old config; refreshAll below fetches at once
 	m.applyBuilt(msg.cfg, msg.providers, msg.buildErr)
 	m.say(lvInfo, fmt.Sprintf("config reloaded: %d views, %d actions", m.configured(), len(msg.cfg.Action)))
-	for k := range msg.cfg.Keymap {
-		if len(k) == 1 && strings.Contains(builtinKeys, k) {
-			m.say(lvWarn, m.notice+fmt.Sprintf(" · key %q is built in and ignored", k))
+	km := m.keymap()
+	for _, b := range km.Bindings() {
+		if b.User && km.Unreachable(b) {
+			m.say(lvWarn, m.notice+fmt.Sprintf(" · key %q never fires: longer bindings start with it", b.Raw))
 		}
 	}
 	return m.refreshAll()
@@ -1217,34 +1218,68 @@ func (m *Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 	m.notice = ""
 	s := k.String()
-	if m.onSessionsTab() {
-		if cmd, ok := m.keySessions(s); ok {
-			return m, cmd
-		}
-		if !sessionsPass(s) {
+	if s == "ctrl+c" {
+		return m, tea.Quit
+	}
+	if len(m.pending) == 0 && s == "r" && m.onQueue() { // in the queue view r runs entries now, over any binding of r
+		return m, m.runQueued()
+	}
+	seq := append(slices.Clone(m.pending), s)
+	b, more := m.keymap().Lookup(seq)
+	if more {
+		m.pending = seq
+		return m, nil
+	}
+	if b == nil && len(m.pending) > 0 { // the sequence leads nowhere: drop it and take the key on its own
+		m.pending = nil
+		if s == "esc" {
 			return m, nil
 		}
+		return m.key(k)
 	}
-	n := len(m.items())
-	if m.pendingG && s == "r" { // gr: the g prefix wins over a keymap binding for r
-		m.pendingG = false
-		if n > 0 {
-			return m, m.resume(m.items()[m.cursor])
+	m.pending = nil
+	switch {
+	case b == nil:
+		if len(seq) == 1 && len(s) == 1 && s[0] >= '1' && s[0] <= '9' && int(s[0]-'1') < m.configured() { // not Q or S
+			m.switchView(int(s[0] - '1'))
 		}
-		return m, nil
+	case m.onSessionsTab():
+		if b.Action {
+			return m, nil // item keys and actions never run from the sessions view
+		}
+		if cmd, ok := m.keySessions(b.Target); ok {
+			return m, cmd
+		}
+		if sessionsPass(b.Target) {
+			return m.command(b.Target)
+		}
+	case b.Action:
+		return m, m.runAction(b.Target, m.cfg.Action[b.Target])
+	default:
+		return m.command(b.Target)
 	}
-	if m.pendingG && s == "p" { // gp: the g prefix wins over a keymap binding for p
-		m.pendingG = false
-		m.jumpToPair()
-		return m, nil
+	m.clamp()
+	return m, nil
+}
+
+// keymap is the resolved key bindings of the current config; a config whose [keymap] does not resolve (only in tests:
+// Load rejects it) gets the built-in defaults.
+func (m *Model) keymap() *keys.Map {
+	if m.km == nil || m.kmCfg != m.cfg {
+		km, err := m.cfg.Keys()
+		if err != nil {
+			km, _ = keys.Build(nil, keys.DefaultLeader, func(string) bool { return false })
+		}
+		m.km, m.kmCfg = km, m.cfg
 	}
-	if s != "g" {
-		m.pendingG = false
-	}
-	switch s {
-	case "ctrl+c":
-		return m, tea.Quit
-	case "q":
+	return m.km
+}
+
+// command runs the built-in command name ([keys.Builtins]) on the list views.
+func (m *Model) command(name string) (tea.Model, tea.Cmd) {
+	n := len(m.items())
+	switch name {
+	case "quit":
 		running := 0
 		for _, si := range m.sessions {
 			if !si.Dead {
@@ -1256,27 +1291,23 @@ func (m *Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			keep = "session keeps"
 		}
 		m.ask(fmt.Sprintf("quit lanes? (%d %s running) [y/N]", running, keep), func() tea.Cmd { return tea.Quit })
-	case "j", "down":
+	case "down":
 		m.cursor++
-	case "k", "up":
+	case "up":
 		m.cursor--
-	case "g":
-		if m.pendingG {
-			m.cursor, m.pendingG = 0, false
-		} else {
-			m.pendingG = true
-		}
-	case "G":
+	case "top":
+		m.cursor = 0
+	case "bottom":
 		m.cursor = n - 1
-	case "ctrl+d":
+	case "half_down":
 		m.cursor += m.listHeight() / 2
-	case "ctrl+u":
+	case "half_up":
 		m.cursor -= m.listHeight() / 2
-	case "l", "tab", "right":
+	case "next_view":
 		m.switchView(m.cur + 1)
-	case "h", "shift+tab", "left":
+	case "prev_view":
 		m.switchView(m.cur - 1)
-	case " ":
+	case "mark":
 		if n > 0 {
 			id := m.items()[m.cursor].ID
 			if m.marks[id] {
@@ -1286,7 +1317,7 @@ func (m *Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			}
 			m.cursor++
 		}
-	case "V":
+	case "mark_all":
 		all := true
 		for _, it := range m.items() {
 			all = all && m.marks[it.ID]
@@ -1298,79 +1329,85 @@ func (m *Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 				m.marks[it.ID] = true
 			}
 		}
-	case "esc":
+	case "clear":
 		m.marks = map[string]bool{}
 		if m.query != "" {
 			m.query = ""
 			m.search.SetValue("")
 			m.rebuild()
 		}
-	case "/":
+	case "search":
 		m.mode = modeSearch
 		m.search.SetValue(m.query)
 		m.search.CursorEnd()
 		return m, m.search.Focus()
-	case ":":
+	case "command_line":
 		m.mode = modeCommand
 		m.cmdline.SetValue("")
 		return m, m.cmdline.Focus()
-	case "?":
+	case "help":
 		m.mode, m.helpOff = modeHelp, 0
-	case "R":
+	case "refresh":
 		m.say(lvInfo, "refreshing…")
 		return m, m.refreshAll()
-	case "o":
+	case "open_url":
 		if n > 0 {
 			return m, m.openItemURL(m.items()[m.cursor].URL)
 		}
-	case "y":
+	case "copy_id":
 		return m, m.copyIDs()
-	case "Y":
+	case "copy_url":
 		return m, m.copyURLs()
-	case "enter":
+	case "jump":
 		if n > 0 && m.sess != nil {
 			return m, m.jump(m.items()[m.cursor])
 		}
-	case "Q":
+	case "queue_view":
 		m.switchView(m.viewIndex(func(v *view) bool { return v.queue }))
-	case "x":
+	case "close_sessions":
 		if m.onQueue() {
 			m.dropQueued()
 		} else if m.sess != nil || len(m.auto.queue) > 0 {
 			return m, m.killTargets()
 		}
-	case "X":
+	case "interrupt_sessions":
 		if m.sess != nil {
 			return m, m.interruptTargets()
 		}
-	case "t":
+	case "item_shell":
 		if n > 0 {
 			return m, m.shell(m.items()[m.cursor])
 		}
-	case "i":
+	case "jump_pair":
+		m.jumpToPair()
+	case "resume_claude":
+		if n > 0 {
+			return m, m.resume(m.items()[m.cursor])
+		}
+	case "item_history":
 		m.showHistory()
-	case "d":
+	case "item_details":
 		return m, m.showDetail()
-	case "z":
+	case "snooze":
 		if m.toggleSnooze() {
 			m.mode = modeCommand
 			m.cmdline.SetValue("snooze ")
 			m.cmdline.CursorEnd()
 			return m, m.cmdline.Focus()
 		}
-	case "m":
+	case "toggle_unread":
 		m.toggleRead()
-	case "N":
+	case "item_note":
 		if n > 0 {
 			return m, m.editNote(m.items()[m.cursor].ID)
 		}
-	case "S":
+	case "sessions_view":
 		m.openSessions()
-	case "A":
+	case "agent_view":
 		if n > 0 {
 			return m, m.agentsOfItem(m.items()[m.cursor])
 		}
-	case "n":
+	case "next_asking":
 		if m.sess == nil {
 			break
 		}
@@ -1381,25 +1418,15 @@ func (m *Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		m.lastAttn = name
 		return m, m.jumpTo(name)
-	case "p":
+	case "toggle_preview":
 		m.preview_ = !m.preview_
-	case "F":
+	case "edit_filter":
 		m.mode = modeCommand
 		m.cmdline.SetValue("filter " + m.views[m.cur].cfg.Filter)
 		m.cmdline.CursorEnd()
 		return m, m.cmdline.Focus()
-	case "ctrl+r":
+	case "reload_config":
 		return m, m.reload()
-	default:
-		if s == "r" && m.onQueue() { // in the queue view r runs entries now, over a keymap binding for r
-			return m, m.runQueued()
-		}
-		if name, ok := m.cfg.Keymap[s]; ok {
-			return m, m.runAction(name, m.cfg.Action[name])
-		}
-		if len(s) == 1 && s[0] >= '1' && s[0] <= '9' && int(s[0]-'1') < m.configured() { // not Q or S
-			m.switchView(int(s[0] - '1'))
-		}
 	}
 	m.clamp()
 	return m, nil
@@ -1853,6 +1880,9 @@ func (m *Model) footer() string {
 	case modeConfirm:
 		return " " + sWarn.Render(m.confirm.prompt) + sDim.Render("  y/enter yes · n/esc no")
 	}
+	if len(m.pending) > 0 {
+		return m.whichKey()
+	}
 	left := ""
 	switch {
 	case m.notice != "":
@@ -1879,18 +1909,49 @@ func (m *Model) footer() string {
 		}
 		left += sDim.Render(sep + fmt.Sprintf(seg.format, seg.n))
 	}
-	hint := sDim.Render("j/k move · h/l view · space mark · enter jump · x close · p preview · ? help")
+	hint := sDim.Render(m.hint("down", "move", "next_view", "view", "mark", "mark", "jump", "jump", "close_sessions", "close", "toggle_preview", "preview", "help", "help"))
 	if m.onQueue() {
-		hint = sDim.Render("j/k move · space mark · r start now · x drop · ? help")
+		hint = sDim.Render(m.hint("down", "move", "mark", "mark", "", "r start now", "close_sessions", "drop", "help", "help"))
 	}
 	if m.onSessionsTab() {
-		hint = sDim.Render("j/k move · h/l view · space mark · / search · enter jump · A agents · x close · X interrupt · ? help")
+		hint = sDim.Render(m.hint("down", "move", "next_view", "view", "mark", "mark", "search", "search", "jump", "jump", "agent_view", "agents", "close_sessions", "close", "interrupt_sessions", "interrupt", "help", "help"))
 	}
 	gap := m.width - lipgloss.Width(left) - lipgloss.Width(hint) - 1
 	if gap < 1 {
 		return left
 	}
 	return left + strings.Repeat(" ", gap) + hint
+}
+
+// hint renders the footer's key hint from pairs of built-in command and label ("down", "move" → "j move"), skipping
+// unbound commands; an empty command keeps an empty slot.
+func (m *Model) hint(pairs ...string) string {
+	var parts []string
+	for i := 0; i+1 < len(pairs); i += 2 {
+		if pairs[i] == "" {
+			parts = append(parts, pairs[i+1])
+			continue
+		}
+		if k := m.keymap().Key(pairs[i]); k != "" {
+			parts = append(parts, k+" "+pairs[i+1])
+		}
+	}
+	return strings.Join(parts, " · ")
+}
+
+// whichKey is the footer while a key sequence is pending: the keys typed so far and what may follow them.
+func (m *Model) whichKey() string {
+	km := m.keymap()
+	var b strings.Builder
+	b.WriteString(" " + sKey.Render(km.Display(m.pending)) + sDim.Render(" → "))
+	for i, n := range km.Continuations(m.pending) {
+		if i > 0 {
+			b.WriteString(sDim.Render(" · "))
+		}
+		b.WriteString(sKey.Render(n.Key) + " " + sText.Render(n.Label))
+	}
+	b.WriteString(sDim.Render("   esc cancel"))
+	return ansi.Truncate(b.String(), m.width, "…")
 }
 
 // helpRow renders a help row, the key padded to kw cells, wrapping a text longer than the screen onto continuation
@@ -1918,71 +1979,100 @@ func (m *Model) dimRow(label, text string) string {
 	return b.String()
 }
 
+// helpKeys renders the keys bound to the built-in commands names, " / " between commands and ", " between the keys
+// of one command; "-" for an unbound command.
+func (m *Model) helpKeys(names ...string) string {
+	km := m.keymap()
+	parts := make([]string, len(names))
+	for i, n := range names {
+		parts[i] = strings.Join(km.Keys(n), ", ")
+		if parts[i] == "" {
+			parts[i] = "-"
+		}
+	}
+	return strings.Join(parts, " / ")
+}
+
 func (m *Model) helpLines() []string {
-	rows := [][2]string{
-		{"j / k", "move down / up"},
-		{"gg / G", "top / bottom"},
-		{"ctrl-d / ctrl-u", "half page down / up"},
-		{"h / l, tab", "previous / next view"},
-		{"1-9", "jump to a configured view (Q / S reach the queue and sessions tabs)"},
-		{"Q", "queue tab: starts waiting for a free session"},
-		{"r", "in the queue tab: start the entry (marked ones) now, past the limit"},
-		{"space", "mark item (and move down)"},
-		{"V", "mark / unmark all"},
-		{"esc", "clear marks and filter"},
-		{"/", "search items in view (enter keeps, esc clears)"},
-		{"F", "edit this view's filter expression (saved outside the config)"},
-		{"enter", "jump into the item's newest session"},
-		{"x", "close sessions of marked items / cursor item (after confirming); also drops their queued starts. In the queue tab: drop the entry only"},
-		{"X", "interrupt the running commands of marked items / cursor item; keeps output (again: SIGKILL)"},
-		{"t", "shell for the cursor item: jump into it (started, or restarted if finished)"},
-		{"gp", "jump to the cursor item's pair: a ticket's PR, a PR's ticket"},
-		{"gr", "resume the cursor item's newest finished Claude session (actions with resume)"},
-		{"i", "item history"},
-		{"d", "item details: fields, description, pipeline, threads, comments (j/k scroll, J/K thread, n/N next/prev open thread, enter/space fold it, za/zA fold/unfold all, o open in browser, Y copy its URL, q close)"},
-		{"N", "edit the item's note in $EDITOR (save empty to delete)"},
-		{"m", "mark item(s) unread; when all of them are unread: read"},
-		{"z", "snooze item(s): 2h, 3d, mon, 2026-11-03, empty = until it changes; on a snoozed one: unsnooze"},
-		{"n", "jump into the next session that is asking or waiting"},
-		{"A", "agent view of the item's newest Claude session: agents, tools, context (esc / q / A back)"},
-		{"S", "sessions tab (last): every session, also of items no longer listed (enter jump, A agent view, x / X close / interrupt marked or cursor, space mark, / search, p details; item keys do nothing)"},
-		{"p", "toggle preview pane"},
-		{"o / u", "open item in browser"},
-		{"y", "copy the ID of the cursor item / marked items to the clipboard"},
-		{"Y", "copy the URL of the cursor item / marked items to the clipboard"},
-		{"R / ctrl-r", "refresh data / reload config"},
-		{"q", "quit after confirming (sessions keep running)"},
+	km := m.keymap()
+	rows := []struct {
+		cmds []string // built-in commands whose keys the row shows; none: key holds them
+		key  string
+		text string
+	}{
+		{cmds: []string{"down", "up"}, text: "move down / up"},
+		{cmds: []string{"top", "bottom"}, text: "top / bottom"},
+		{cmds: []string{"half_down", "half_up"}, text: "half page down / up"},
+		{cmds: []string{"prev_view", "next_view"}, text: "previous / next view"},
+		{key: "1-9", text: "jump to a configured view (queue_view / sessions_view reach the queue and sessions tabs)"},
+		{cmds: []string{"queue_view"}, text: "queue tab: starts waiting for a free session"},
+		{key: "r", text: "in the queue tab: start the entry (marked ones) now, past the limit"},
+		{cmds: []string{"mark"}, text: "mark item (and move down)"},
+		{cmds: []string{"mark_all"}, text: "mark / unmark all"},
+		{cmds: []string{"clear"}, text: "clear marks and filter"},
+		{cmds: []string{"search"}, text: "search items in view (enter keeps, esc clears)"},
+		{cmds: []string{"edit_filter"}, text: "edit this view's filter expression (saved outside the config)"},
+		{cmds: []string{"jump"}, text: "jump into the item's newest session"},
+		{cmds: []string{"close_sessions"}, text: "close sessions of marked items / cursor item (after confirming); also drops their queued starts. In the queue tab: drop the entry only"},
+		{cmds: []string{"interrupt_sessions"}, text: "interrupt the running commands of marked items / cursor item; keeps output (again: SIGKILL)"},
+		{cmds: []string{"item_shell"}, text: "shell for the cursor item: jump into it (started, or restarted if finished)"},
+		{cmds: []string{"jump_pair"}, text: "jump to the cursor item's pair: a ticket's PR, a PR's ticket"},
+		{cmds: []string{"resume_claude"}, text: "resume the cursor item's newest finished Claude session (actions with resume)"},
+		{cmds: []string{"item_history"}, text: "item history"},
+		{cmds: []string{"item_details"}, text: "item details: fields, description, pipeline, threads, comments (j/k scroll, J/K thread, n/N next/prev open thread, enter/space fold it, za/zA fold/unfold all, o open in browser, Y copy its URL, q close)"},
+		{cmds: []string{"item_note"}, text: "edit the item's note in $EDITOR (save empty to delete)"},
+		{cmds: []string{"toggle_unread"}, text: "mark item(s) unread; when all of them are unread: read"},
+		{cmds: []string{"snooze"}, text: "snooze item(s): 2h, 3d, mon, 2026-11-03, empty = until it changes; on a snoozed one: unsnooze"},
+		{cmds: []string{"next_asking"}, text: "jump into the next session that is asking or waiting"},
+		{cmds: []string{"agent_view"}, text: "agent view of the item's newest Claude session: agents, tools, context (esc / q / A back)"},
+		{cmds: []string{"sessions_view"}, text: "sessions tab (last): every session, also of items no longer listed (jump, agent view, close / interrupt marked or cursor, mark, search, preview; item keys do nothing)"},
+		{cmds: []string{"toggle_preview"}, text: "toggle preview pane"},
+		{cmds: []string{"open_url"}, text: "open item in browser"},
+		{cmds: []string{"copy_id"}, text: "copy the ID of the cursor item / marked items to the clipboard"},
+		{cmds: []string{"copy_url"}, text: "copy the URL of the cursor item / marked items to the clipboard"},
+		{cmds: []string{"refresh", "reload_config"}, text: "refresh data / reload config"},
+		{cmds: []string{"help"}, text: "this help"},
+		{cmds: []string{"quit"}, text: "quit after confirming (sessions keep running)"},
 	}
 	var b strings.Builder
-	b.WriteString(sTitle.Render(" "+app.Name+" — keys") + "\n\n")
+	b.WriteString(sTitle.Render(" "+app.Name+" — keys") + sDim.Render(fmt.Sprintf("  (leader: %s)", keys.Display([]string{km.Leader}, ""))) + "\n\n")
 	for _, r := range rows {
-		b.WriteString(m.helpRow(r[0], r[1], 18))
+		key := r.key
+		if len(r.cmds) > 0 {
+			key = m.helpKeys(r.cmds...)
+		}
+		b.WriteString(m.helpRow(key, r.text, 18))
 	}
-	// only the actions whose when matches the cursor item; all of them when the list is empty
-	keys := make([]string, 0, len(m.cfg.Keymap))
-	for k, name := range m.cfg.Keymap {
-		if its := m.items(); m.cursor < len(its) {
-			if match, _, _ := matchWhen(m.cfg.Action[name], its[m.cursor:m.cursor+1]); len(match) == 0 {
+	// user bindings: actions whose when matches the cursor item (all of them when the list is empty), and built-ins
+	// bound to other keys
+	var user []*keys.Binding
+	for _, kb := range km.Bindings() {
+		if !kb.User {
+			continue
+		}
+		if its := m.items(); kb.Action && m.cursor < len(its) {
+			if match, _, _ := matchWhen(m.cfg.Action[kb.Target], its[m.cursor:m.cursor+1]); len(match) == 0 {
 				continue
 			}
 		}
-		keys = append(keys, k)
+		user = append(user, kb)
 	}
-	if len(keys) > 0 {
-		b.WriteString("\n" + sTitle.Render(" actions") + sDim.Render("  (run on marked items, or the cursor item)") + "\n\n")
-		sort.Strings(keys)
-		for _, k := range keys {
-			name := m.cfg.Keymap[k]
-			act := m.cfg.Action[name]
-			kind := "session"
-			if act.Type == "run" {
-				kind = "run"
+	if len(user) > 0 {
+		b.WriteString("\n" + sTitle.Render(" your keys") + sDim.Render("  (actions run on marked items, or the cursor item)") + "\n\n")
+		for _, kb := range user {
+			note := sDim.Render("[built-in]")
+			if kb.Action {
+				act := m.cfg.Action[kb.Target]
+				kind := "session"
+				if act.Type == "run" {
+					kind = "run"
+				}
+				note = sDim.Render(fmt.Sprintf("[%s] ", kind)) + sDim.Render(ansi.Truncate(act.Run, m.width-40, "…"))
 			}
-			note := sDim.Render(fmt.Sprintf("[%s] ", kind)) + sDim.Render(ansi.Truncate(act.Run, m.width-40, "…"))
-			if len(k) == 1 && strings.Contains(builtinKeys, k) {
-				note = sErr.Render("shadowed by a built-in key")
+			if km.Unreachable(kb) {
+				note = sErr.Render("never fires: longer bindings start with these keys")
 			}
-			b.WriteString("  " + sKey.Render(fmt.Sprintf("%-18s", k)) + sText.Render(fmt.Sprintf("%-18s", name)) + note + "\n")
+			b.WriteString("  " + sKey.Render(fmt.Sprintf("%-18s", km.Display(kb.Seq))) + sText.Render(fmt.Sprintf("%-18s", kb.Target)) + note + "\n")
 		}
 	}
 	b.WriteString("\n" + sTitle.Render(" commands") + "\n\n")
@@ -2004,7 +2094,12 @@ func (m *Model) helpLines() []string {
 	} {
 		b.WriteString(m.helpRow(c[0], c[1], 26))
 	}
-	b.WriteString("\n" + m.dimRow("global config", config.Path()))
+	names := make([]string, len(keys.Builtins))
+	for i, bi := range keys.Builtins {
+		names[i] = bi.Name
+	}
+	b.WriteString("\n" + m.dimRow("built-in names", "[keymap] binds keys to these, \"<leader>d\" = \"item_details\": "+strings.Join(names, " ")))
+	b.WriteString(m.dimRow("global config", config.Path()))
 	if pp := config.ProjectPath(); pp != "" {
 		b.WriteString(m.dimRow("project config", pp))
 	} else {

@@ -199,9 +199,3 @@ func TestSessionsViewInterrupt(t *testing.T) {
 		t.Errorf("tmux calls:\n%s\nwant the selected session fix~2 interrupted", raw)
 	}
 }
-
-func TestXIsBuiltin(t *testing.T) {
-	if !strings.Contains(builtinKeys, "X") {
-		t.Error("X is not in builtinKeys")
-	}
-}

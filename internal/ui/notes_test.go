@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 
@@ -198,12 +197,12 @@ func TestCorruptNotesFile(t *testing.T) {
 
 func TestNoteKeyOpensEditor(t *testing.T) {
 	m := newNotesModel(t)
-	if _, cmd := m.key(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("N")}); cmd == nil {
+	if _, cmd := keySeq(m, " ", "i", "n"); cmd == nil {
 		t.Error("N returned no command")
 	}
 	m.data["p"] = nil
 	m.rebuild()
-	if _, cmd := m.key(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("N")}); cmd != nil {
+	if _, cmd := keySeq(m, " ", "i", "n"); cmd != nil {
 		t.Error("N on an empty view returned a command")
 	}
 }

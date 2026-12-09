@@ -1117,7 +1117,7 @@ func TestKeymapUnknownActionHint(t *testing.T) {
 		{"theme key", `mode = "system"`, []string{`keymap "mode"`, `"mode" looks like a [theme] key`, "commented out"}, ""},
 		{"theme color key", `accent = "#ffffff"`, []string{`"accent" looks like a [theme] key`}, ""},
 		{"settings key", `poll_interval = "30s"`, []string{`"poll_interval" looks like a [settings] key`}, ""},
-		{"other unknown action", `x = "nope"`, []string{`keymap "x" -> unknown action "nope"`}, "looks like"},
+		{"other unknown action", `x = "nope"`, []string{`keymap "x" -> unknown action or built-in "nope"`}, "looks like"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1904,6 +1904,42 @@ provider = "gl"
 			}
 			if got := c.StuckAfter("plain"); got != tt.wantPlain {
 				t.Errorf("StuckAfter(plain) = %v, want %v", got, tt.wantPlain)
+			}
+		})
+	}
+}
+
+func TestKeymapAndLeader(t *testing.T) {
+	tests := []struct {
+		name    string
+		extra   string // TOML after the view
+		wantErr string // substring; "" = loads
+	}{
+		{"built-in by name", "[keymap]\n\"<leader>d\" = \"item_details\"\n", ""},
+		{"unbind a built-in", "[keymap]\nx = \"\"\n", ""},
+		{"action on a sequence", "[action.review]\nrun = \"true\"\n[keymap]\n\"<leader>rr\" = \"review\"\n", ""},
+		{"other leader", "[settings]\nleader = \",\"\n", ""},
+		{"bad leader", "[settings]\nleader = \"ab\"\n", "settings.leader"},
+		{"action named like a built-in", "[action.snooze]\nrun = \"true\"\n", `action "snooze": the name is a built-in`},
+		{"same keys twice", "[action.review]\nrun = \"true\"\n[keymap]\n\"<leader>r\" = \"review\"\n\"<space>r\" = \"review\"\n", "same keys"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tmp := t.TempDir()
+			t.Setenv("XDG_CONFIG_HOME", filepath.Join(tmp, "cfg"))
+			t.Setenv("HOME", tmp)
+			old, _ := os.Getwd()
+			defer os.Chdir(old)
+			if err := os.Chdir(tmp); err != nil {
+				t.Fatal(err)
+			}
+			writeGlobal(t, "[provider.gl]\ntype = \"gitlab\"\n[[view]]\nname = \"a\"\nprovider = \"gl\"\n"+tt.extra)
+			_, err := Load()
+			if tt.wantErr == "" && err != nil {
+				t.Fatal(err)
+			}
+			if tt.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tt.wantErr)) {
+				t.Fatalf("err = %v, want %q", err, tt.wantErr)
 			}
 		})
 	}

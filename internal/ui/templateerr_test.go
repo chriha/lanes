@@ -16,32 +16,32 @@ func TestRunActionTemplateErrors(t *testing.T) {
 		{
 			name: "gitlab identifier", fields: map[string]any{"iid": 7},
 			act:        config.Action{Type: "run", Run: "echo {{.nope}}"},
-			wantNotice: `action a: no field "nope"; this item's identifier is "iid" (see fields with p)`,
+			wantNotice: `action a: no field "nope"; this item's identifier is "iid" (see fields with P)`,
 		},
 		{
 			name: "github identifier", fields: map[string]any{"number": 7},
 			act:        config.Action{Type: "run", Run: "echo {{.iid}}"},
-			wantNotice: `action a: no field "iid"; this item's identifier is "number" (see fields with p)`,
+			wantNotice: `action a: no field "iid"; this item's identifier is "number" (see fields with P)`,
 		},
 		{
 			name: "linear identifier", fields: map[string]any{"key": "ENG-1"},
 			act:        config.Action{Type: "run", Run: "echo {{.iid}}"},
-			wantNotice: `action a: no field "iid"; this item's identifier is "key" (see fields with p)`,
+			wantNotice: `action a: no field "iid"; this item's identifier is "key" (see fields with P)`,
 		},
 		{
 			name: "iid wins over number", fields: map[string]any{"iid": 1, "number": 2},
 			act:        config.Action{Type: "run", Run: "echo {{.nope}}"},
-			wantNotice: `action a: no field "nope"; this item's identifier is "iid" (see fields with p)`,
+			wantNotice: `action a: no field "nope"; this item's identifier is "iid" (see fields with P)`,
 		},
 		{
 			name: "command provider falls back to id", fields: map[string]any{},
 			act:        config.Action{Type: "run", Run: "echo {{.iid}}"},
-			wantNotice: `action a: no field "iid"; this item's identifier is "id" (see fields with p)`,
+			wantNotice: `action a: no field "iid"; this item's identifier is "id" (see fields with P)`,
 		},
 		{
 			name: "cwd keeps its prefix", fields: map[string]any{"number": 7},
 			act:        config.Action{Type: "run", Run: "true", Cwd: "/tmp/{{.iid}}"},
-			wantNotice: `action a cwd: no field "iid"; this item's identifier is "number" (see fields with p)`,
+			wantNotice: `action a cwd: no field "iid"; this item's identifier is "number" (see fields with P)`,
 		},
 		{
 			name: "missing var keeps the raw error", fields: map[string]any{"iid": 7},

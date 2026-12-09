@@ -2,6 +2,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -18,12 +19,13 @@ import (
 	"github.com/chriha/lanes/internal/app"
 	"github.com/chriha/lanes/internal/filter"
 	"github.com/chriha/lanes/internal/item"
+	"github.com/chriha/lanes/internal/keys"
 )
 
 type Settings struct {
 	PollInterval  string `toml:"poll_interval"`
 	PollBlurred   string `toml:"poll_interval_blurred"` // poll interval while the terminal is unfocused
-	Preview       bool   `toml:"preview"`               // show the detail pane at startup (toggle with p)
+	Preview       bool   `toml:"preview"`               // show the detail pane at startup (toggle with P)
 	NoNotify      bool   `toml:"no_notify"`
 	NoUpdateCheck bool   `toml:"no_update_check"` // never ask GitHub whether a newer lanes release exists
 	ClaudeDir     string `toml:"claude_dir"`      // Claude config dir whose usage the footer shows, e.g. ~/.claude
@@ -32,6 +34,8 @@ type Settings struct {
 	// StuckAfter is how long a working Claude session may go without a hook event before it is flagged stuck, as a
 	// duration string; empty = DefaultStuckAfter, "0" = off. An action's own stuck_after wins (see Config.StuckAfter).
 	StuckAfter string `toml:"stuck_after"`
+	// Leader is the key <leader> stands for in [keymap]: "space" (default) or one key in key notation, such as ",".
+	Leader string `toml:"leader"`
 }
 
 // DefaultStuckAfter is the stuck threshold when neither the settings nor the action set one.
@@ -707,6 +711,9 @@ func Load() (*Config, error) {
 		if strings.Contains(name, "~") || a.Run == "" || (a.Type != "" && a.Type != "session" && a.Type != "run") {
 			return nil, fmt.Errorf("%s: action %q needs a run command, type session|run, and no ~ in its name", p, name)
 		}
+		if keys.IsBuiltin(name) {
+			return nil, fmt.Errorf("%s: action %q: the name is a built-in command [keymap] binds; rename the action", p, name)
+		}
 		if name == ShellAction {
 			return nil, fmt.Errorf("%s: action %q: the name is reserved for the built-in shell (t); rename the action", p, name)
 		}
@@ -735,12 +742,26 @@ func Load() (*Config, error) {
 	if err := c.Theme.validate(); err != nil {
 		return nil, fmt.Errorf("%s: %w", p, err)
 	}
-	for key, name := range c.Keymap {
-		if _, ok := c.Action[name]; !ok {
-			return nil, fmt.Errorf("%s: keymap %q -> unknown action %q%s", label(p, from.key, key), key, name, misplacedKeyHint(key))
+	if _, err := c.Keys(); err != nil {
+		var ke *keys.KeyError
+		if errors.As(err, &ke) {
+			if ke.Unknown != "" {
+				return nil, fmt.Errorf("%s: keymap %q -> unknown action or built-in %q%s", label(p, from.key, ke.Key), ke.Key, ke.Unknown, misplacedKeyHint(ke.Key))
+			}
+			return nil, fmt.Errorf("%s: %w", label(p, from.key, ke.Key), err)
 		}
+		return nil, fmt.Errorf("%s: settings.%w", p, err)
 	}
 	return &c, nil
+}
+
+// Keys resolves the key bindings: the built-in defaults overlaid by [keymap] with [settings] leader.
+func (c *Config) Keys() (*keys.Map, error) {
+	leader, err := keys.ParseLeader(c.Settings.Leader)
+	if err != nil {
+		return nil, err
+	}
+	return keys.Build(c.Keymap, leader, func(name string) bool { _, ok := c.Action[name]; return ok })
 }
 
 // validateChains checks on_success / on_failure: each names an existing action that does not ask for confirmation
@@ -831,12 +852,13 @@ const Default = `# lanes — global config. A ".lanes.toml" in a project overlay
 [settings]
 poll_interval = "30s"
 # poll_interval_blurred = "5m"  # how often lists refresh while the terminal is unfocused (never below poll_interval)
-# preview = true      # show the detail pane at startup (toggle with p)
+# preview = true      # show the detail pane at startup (toggle with P)
 # no_notify = true    # disable desktop notifications
 # no_update_check = true  # never check GitHub (once a day) for a newer lanes release
 # claude_dir = "~/.claude"  # show this Claude profile's usage in the footer (written by a Claude Code mod)
 # max_claude_sessions = 3  # live action sessions (waiting Claude sessions excluded) before starting more asks to confirm (0 = no limit)
 # stuck_after = "10m"      # flag a working Claude session as stuck after this long without a hook event ("0" = off)
+# leader = "space"         # the key <leader> stands for in [keymap]: "space" or one key such as ","
 
 # No provider or view is active: uncomment the block below (or define providers and views in a project's
 # .lanes.toml, see "lanes init") — lanes needs at least one [[view]] to start.
@@ -865,8 +887,9 @@ poll_interval = "30s"
 # provider = "forge"
 # filter = 'author == me && draft'
 
-# Keys run an action on the marked items (or the item under the cursor).
-# Built-in keys win over the keymap.
+# Keys run an action on the marked items (or the item under the cursor), or a built-in command by name.
+# Vim notation: "<leader>r", "gx", "<c-o>"; your binding replaces a built-in one on the same keys, "" unbinds.
+# ? lists every binding. The leader is [settings] leader (default space).
 # Template fields: id, title, url, author, plus provider fields (gitlab: iid, github: number,
 # branch, ticket, ...).
 # Values are shell-quoted for you; {{.settings}} lets claude report its status to lanes.

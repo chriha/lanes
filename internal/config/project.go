@@ -119,12 +119,13 @@ const projectTail = `
 # [settings]
 # poll_interval = "30s"       # how often lists refresh; Go duration, minimum 5s (default 30s)
 # poll_interval_blurred = "5m" # how often lists refresh while the terminal is unfocused; never below poll_interval (default 5m)
-# preview = false             # open the preview pane at startup (default false; toggle with p)
+# preview = false             # open the preview pane at startup (default false; toggle with P)
 # no_notify = false           # disable desktop notifications (default false)
 # no_update_check = false     # never check GitHub (once a day) for a newer lanes release (default false)
 # claude_dir = "~/.claude"    # show this Claude profile's usage in the footer (default: none)
 # max_claude_sessions = 3     # live action sessions (waiting Claude sessions excluded) before starting more asks to confirm; 0 = no limit (default 3)
 # stuck_after = "10m"         # flag a working Claude session as stuck after this long without a hook event; "0" = off (default 10m)
+# leader = "space"            # the key <leader> stands for in [keymap]: "space" or one key such as "," (default space)
 
 # ---------------------------------------------------------------------------------------------------------
 # Views: one tab each. A view with the name of a global view replaces it; other names are appended.
@@ -151,10 +152,15 @@ const projectTail = `
 # groups = [{ name = "mine", filter = 'author == me' }, { name = "urgent", filter = '"urgent" in labels' }]
 
 # ---------------------------------------------------------------------------------------------------------
-# Keymap: <single character> = "<action name>". Built-in keys win over the keymap (? shows the bindings).
+# Keymap: "<keys>" = "<action or built-in name>"; "" unbinds the keys. Keys use vim notation: r, gx, "<leader>r",
+# "<c-o>", "<space>", "<tab>", "<cr>", "<esc>". Your binding replaces a built-in one on the same keys; ? lists
+# every binding and the built-in names (item_details, snooze, toggle_preview, ...).
+#   https://github.com/chriha/lanes/blob/main/docs/usage.md#keys
 # ---------------------------------------------------------------------------------------------------------
 # [keymap]
 # r = "review"
+# "<leader>rr" = "review"
+# "<leader>d" = "item_details"
 
 # ---------------------------------------------------------------------------------------------------------
 # Actions: named, templated shell commands, run on the marked items (or the one under the cursor).

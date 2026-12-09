@@ -29,10 +29,10 @@ func storedSnoozes(t *testing.T) []string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return keys(s)
+	return snoozeKeys(s)
 }
 
-func keys(s snooze.Store) []string {
+func snoozeKeys(s snooze.Store) []string {
 	out := []string{}
 	for id := range s {
 		out = append(out, id)
@@ -157,7 +157,7 @@ func TestShowSnoozedAndUnsnooze(t *testing.T) {
 		t.Errorf("awake row %q has the z marker", row)
 	}
 	m.cursor = 0
-	nav(m, "z")
+	nav(m, " ", "z")
 	if m.mode != modeNormal {
 		t.Errorf("z on a snoozed item opened the prompt")
 	}
@@ -175,7 +175,7 @@ func TestShowSnoozedAndUnsnooze(t *testing.T) {
 
 func TestZOpensThePrompt(t *testing.T) {
 	m := newNotesModel(t)
-	nav(m, "z")
+	nav(m, " ", "z")
 	if m.mode != modeCommand || m.cmdline.Value() != "snooze " {
 		t.Errorf("mode = %v, cmdline = %q; want the snooze prompt", m.mode, m.cmdline.Value())
 	}
@@ -195,11 +195,5 @@ func TestSnoozedField(t *testing.T) {
 	command(m, "filter !snoozed")
 	if got := itemIDs(m.items()); !reflect.DeepEqual(got, []string{"b"}) {
 		t.Errorf("filter !snoozed = %v, want [b]", got)
-	}
-}
-
-func TestZIsBuiltIn(t *testing.T) {
-	if !strings.Contains(builtinKeys, "z") {
-		t.Error("z is not in builtinKeys")
 	}
 }

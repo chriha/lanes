@@ -160,6 +160,34 @@ the log's `12/87`, the diagram's `lines`/`cols`) stay.
 Then make it yours: press `:edit` (or edit the file in your editor — changes apply immediately), define the
 filters for the lists you care about and bind keys to the commands you run all the time.
 
+### Binding actions to keys
+
+Define an action, then bind it to a key or a key sequence in `[keymap]`:
+
+```toml
+[action.review]
+run = 'claude --settings {{.settings}} "/review {{.url}}"'
+
+[action.ready]
+type = "run"
+refresh = true
+run = 'gh pr ready {{.number}}'
+
+[keymap]
+r = "review"              # one key
+"<leader>pr" = "ready"    # space, then p, then r
+```
+
+The action runs on the marked items (`V` marks), or on the item under the cursor. Keys use vim notation: every
+character is a key, `<leader>` is `space` (change it with `[settings] leader = ","`), and `<c-x>`, `<tab>`, `<cr>`,
+`<esc>` name the special keys; quote keys that contain `<`. After the leader, the footer lists the keys that may
+follow.
+
+The same table moves built-in commands, by name: `"<leader>d" = "item_details"` adds a key for the details screen,
+and `"<leader>z" = ""` unbinds snoozing. Your binding wins over a built-in one on the same keys, so `x = "review"`
+takes `x` from closing sessions. `?` shows every key and the built-in names; see [Keys](docs/usage.md#keys) and
+[Actions](docs/actions.md).
+
 Besides the TUI, `lanes` has these commands:
 
 | Command          | Does                                                                                      |

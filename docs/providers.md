@@ -156,8 +156,8 @@ filter = 'priority == "high"'
 of a badge is one of `ok`, `warn`, `bad`, `info`, `dim`. Everything under `fields` becomes available to filters
 and templates.
 
-For the [details](usage.md#preview-pane-and-item-history) screen (`d`), add an optional `detail` command. It runs through
-`$SHELL -c` when you press `d`, never with the list refresh, gets the item's `id` in `$LANES_ITEM_ID` and must print
+For the [details](usage.md#preview-pane-and-item-history) screen (`<leader>id`), add an optional `detail` command. It runs through
+`$SHELL -c` when you open it, never with the list refresh, gets the item's `id` in `$LANES_ITEM_ID` and must print
 one JSON object; every key is optional:
 
 ```toml

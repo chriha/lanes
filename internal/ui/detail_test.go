@@ -99,16 +99,16 @@ func TestDetailKeys(t *testing.T) {
 		wantFirst string // first screen line, trimmed; "" to skip
 		wantLast  string // last content line on screen, trimmed; "" to skip
 	}{
-		{"d opens", nil, []string{"d"}, modeDetail, "a  t-title", ""},
-		{"no items: d does nothing", []item.Item{}, []string{"d"}, modeNormal, "", ""},
-		{"j scrolls down", nil, []string{"d", "j"}, modeDetail, "https://x/7", ""},
-		{"k scrolls back up", nil, []string{"d", "j", "k"}, modeDetail, "a  t-title", ""},
-		{"G to the bottom", nil, []string{"d", "G"}, modeDetail, "", "✗ job9"},
-		{"g to the top", nil, []string{"d", "G", "g"}, modeDetail, "a  t-title", ""},
-		{"ctrl-d pages down", nil, []string{"d", "ctrl+d", "ctrl+d"}, modeDetail, "✗ job1", ""},
-		{"ctrl-u pages up", nil, []string{"d", "ctrl+d", "ctrl+u"}, modeDetail, "a  t-title", ""},
-		{"q closes", nil, []string{"d", "q"}, modeNormal, "", ""},
-		{"esc closes", nil, []string{"d", "esc"}, modeNormal, "", ""},
+		{"d opens", nil, []string{" ", "i", "d"}, modeDetail, "a  t-title", ""},
+		{"no items: d does nothing", []item.Item{}, []string{" ", "i", "d"}, modeNormal, "", ""},
+		{"j scrolls down", nil, []string{" ", "i", "d", "j"}, modeDetail, "https://x/7", ""},
+		{"k scrolls back up", nil, []string{" ", "i", "d", "j", "k"}, modeDetail, "a  t-title", ""},
+		{"G to the bottom", nil, []string{" ", "i", "d", "G"}, modeDetail, "", "✗ job9"},
+		{"g to the top", nil, []string{" ", "i", "d", "G", "g"}, modeDetail, "a  t-title", ""},
+		{"ctrl-d pages down", nil, []string{" ", "i", "d", "ctrl+d", "ctrl+d"}, modeDetail, "✗ job1", ""},
+		{"ctrl-u pages up", nil, []string{" ", "i", "d", "ctrl+d", "ctrl+u"}, modeDetail, "a  t-title", ""},
+		{"q closes", nil, []string{" ", "i", "d", "q"}, modeNormal, "", ""},
+		{"esc closes", nil, []string{" ", "i", "d", "esc"}, modeNormal, "", ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -299,7 +299,7 @@ func TestDetailFetch(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			m := detailModel(t, tt.prov)
-			_, cmd := m.key(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("d")})
+			_, cmd := keySeq(m, " ", "i", "d")
 			if m.mode != modeDetail {
 				t.Fatalf("mode = %d, want detail", m.mode)
 			}
@@ -348,7 +348,7 @@ func TestDetailFetchSanitized(t *testing.T) {
 		Comments:    []item.Comment{{Author: dirty("bob"), Body: dirty("lgtm")}},
 	}}
 	m := detailModel(t, p)
-	_, cmd := m.key(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("d")})
+	_, cmd := keySeq(m, " ", "i", "d")
 	if cmd == nil {
 		t.Fatal("d started no fetch")
 	}
@@ -371,7 +371,7 @@ func TestDetailFetchSanitized(t *testing.T) {
 // fingerprint changed, and that a fetch for an older version of the item is dropped.
 func TestDetailCache(t *testing.T) {
 	press := func(m *Model) tea.Cmd {
-		_, cmd := m.key(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("d")})
+		_, cmd := keySeq(m, " ", "i", "d")
 		m.mode = modeNormal
 		return cmd
 	}
@@ -444,7 +444,7 @@ func TestDetailSections(t *testing.T) {
 		},
 	}
 	m := detailModel(t, &detailProv{d: d})
-	_, cmd := m.key(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("d")})
+	_, cmd := keySeq(m, " ", "i", "d")
 	m.Update(cmd())
 	s := screenText(m)
 	inOrder := func(name string, subs ...string) {
@@ -475,7 +475,7 @@ func TestDetailSections(t *testing.T) {
 		Comments: []item.Comment{{Body: "anon", Created: ago}},
 	}
 	m = detailModel(t, &detailProv{d: d})
-	_, cmd = m.key(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("d")})
+	_, cmd = keySeq(m, " ", "i", "d")
 	m.Update(cmd())
 	lines := strings.Split(screenText(m), "\n")
 	for i, l := range lines {
@@ -515,7 +515,7 @@ func TestDetailThreads(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			m := detailModel(t, &detailProv{d: d})
-			_, cmd := m.key(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("d")})
+			_, cmd := keySeq(m, " ", "i", "d")
 			m.Update(cmd())
 			for _, k := range tt.keys {
 				if k == "enter" {
@@ -580,7 +580,7 @@ func TestDetailOpenThreads(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			m := detailModel(t, &detailProv{d: item.Detail{Threads: tt.threads}})
-			_, cmd := m.key(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("d")})
+			_, cmd := keySeq(m, " ", "i", "d")
 			m.Update(cmd())
 			for _, k := range tt.keys {
 				if k == "enter" {
@@ -637,7 +637,7 @@ func TestDetailOpenURL(t *testing.T) {
 			m := detailModel(t, tt.prov)
 			var got []string
 			m.open = func(u string) error { got = append(got, u); return nil }
-			_, cmd := m.key(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("d")})
+			_, cmd := keySeq(m, " ", "i", "d")
 			if cmd != nil {
 				m.Update(cmd())
 			}
@@ -663,7 +663,7 @@ func TestDetailOpenThreadsScroll(t *testing.T) {
 	}}
 	m := detailModel(t, &detailProv{d: d})
 	m.height = 8
-	_, cmd := m.key(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("d")})
+	_, cmd := keySeq(m, " ", "i", "d")
 	m.Update(cmd())
 	nav(m, "n")
 	if v := ansi.Strip(m.View()); !strings.Contains(v, "open · b.go:2") {
@@ -687,7 +687,7 @@ func TestDetailThreadsKeep(t *testing.T) {
 	p := &detailProv{d: th("res-body")}
 	m := detailModel(t, p)
 	m.height = 8
-	_, cmd := m.key(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("d")})
+	_, cmd := keySeq(m, " ", "i", "d")
 	m.Update(cmd())
 	nav(m, "J")
 	if v := ansi.Strip(m.View()); !strings.Contains(v, "resolved · b.go:2") {
@@ -698,7 +698,7 @@ func TestDetailThreadsKeep(t *testing.T) {
 	m.data["p"] = []item.Item{{ID: "a", Title: "new title", URL: "https://x/7", Author: "me", Fields: map[string]any{"iid": 7}}}
 	m.rebuild()
 	p.d = th("res-body-2")
-	_, cmd = m.key(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("d")})
+	_, cmd = keySeq(m, " ", "i", "d")
 	if cmd == nil {
 		t.Fatal("d on a changed item did not refetch")
 	}

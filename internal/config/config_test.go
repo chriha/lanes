@@ -164,7 +164,7 @@ sort = "`+tt.sort+`"
 	}
 }
 
-func TestFirstRunDefaultUsesAutoForge(t *testing.T) {
+func TestFirstRunDefaultHasNoViews(t *testing.T) {
 	tmp := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(tmp, "cfg"))
 	t.Setenv("HOME", tmp)
@@ -173,12 +173,62 @@ func TestFirstRunDefaultUsesAutoForge(t *testing.T) {
 	if err := os.Chdir(tmp); err != nil {
 		t.Fatal(err)
 	}
+	_, err := Load()
+	if err == nil || !strings.Contains(err.Error(), "no [[view]] defined") || !strings.Contains(err.Error(), ProjectFile) {
+		t.Fatalf("err = %v, want no [[view]] defined with a hint", err)
+	}
+}
+
+// uncommentedDefault is the default config with its example provider and views uncommented (one "# " stripped).
+func uncommentedDefault(t *testing.T) string {
+	t.Helper()
+	start := strings.Index(Default, "# [provider.forge]")
+	end := strings.Index(Default, "# Keys run an action")
+	if start < 0 || end < start {
+		t.Fatal("default config lost its commented provider block")
+	}
+	var b strings.Builder
+	for _, l := range strings.Split(Default[start:end], "\n") {
+		if strings.HasPrefix(l, "# [") || strings.HasPrefix(l, "# name") || strings.HasPrefix(l, "# provider") ||
+			strings.HasPrefix(l, "# filter") || strings.HasPrefix(l, "# type") || strings.HasPrefix(l, "# # ") {
+			l = strings.TrimPrefix(l, "# ")
+		}
+		b.WriteString(l + "\n")
+	}
+	return Default[:start] + b.String() + Default[end:]
+}
+
+// writeGlobal writes text as the global config (Path() under the test's XDG_CONFIG_HOME).
+func writeGlobal(t *testing.T, text string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(Path()), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(Path(), []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Uncommenting the default's provider and views gives the auto forge and its three views.
+func TestDefaultUncommentedUsesAutoForge(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(tmp, "cfg"))
+	t.Setenv("HOME", tmp)
+	old, _ := os.Getwd()
+	defer os.Chdir(old)
+	if err := os.Chdir(tmp); err != nil {
+		t.Fatal(err)
+	}
+	writeGlobal(t, uncommentedDefault(t))
 	c, err := Load()
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := c.Provider["forge"].Type; got != "auto" {
 		t.Errorf("provider forge type = %q, want auto (providers: %v)", got, c.Provider)
+	}
+	if len(c.View) != 3 {
+		t.Errorf("%d views, want 3", len(c.View))
 	}
 	for _, v := range c.View {
 		if v.Provider != "forge" {
@@ -1067,7 +1117,7 @@ func TestKeymapUnknownActionHint(t *testing.T) {
 		{"theme key", `mode = "system"`, []string{`keymap "mode"`, `"mode" looks like a [theme] key`, "commented out"}, ""},
 		{"theme color key", `accent = "#ffffff"`, []string{`"accent" looks like a [theme] key`}, ""},
 		{"settings key", `poll_interval = "30s"`, []string{`"poll_interval" looks like a [settings] key`}, ""},
-		{"other unknown action", `x = "nope"`, []string{`keymap "x" -> unknown action "nope"`}, "looks like"},
+		{"other unknown action", `x = "nope"`, []string{`keymap "x" -> unknown action or built-in "nope"`}, "looks like"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1854,6 +1904,42 @@ provider = "gl"
 			}
 			if got := c.StuckAfter("plain"); got != tt.wantPlain {
 				t.Errorf("StuckAfter(plain) = %v, want %v", got, tt.wantPlain)
+			}
+		})
+	}
+}
+
+func TestKeymapAndLeader(t *testing.T) {
+	tests := []struct {
+		name    string
+		extra   string // TOML after the view
+		wantErr string // substring; "" = loads
+	}{
+		{"built-in by name", "[keymap]\n\"<leader>d\" = \"item_details\"\n", ""},
+		{"unbind a built-in", "[keymap]\nx = \"\"\n", ""},
+		{"action on a sequence", "[action.review]\nrun = \"true\"\n[keymap]\n\"<leader>rr\" = \"review\"\n", ""},
+		{"other leader", "[settings]\nleader = \",\"\n", ""},
+		{"bad leader", "[settings]\nleader = \"ab\"\n", "settings.leader"},
+		{"action named like a built-in", "[action.snooze]\nrun = \"true\"\n", `action "snooze": the name is a built-in`},
+		{"same keys twice", "[action.review]\nrun = \"true\"\n[keymap]\n\"<leader>r\" = \"review\"\n\"<space>r\" = \"review\"\n", "same keys"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tmp := t.TempDir()
+			t.Setenv("XDG_CONFIG_HOME", filepath.Join(tmp, "cfg"))
+			t.Setenv("HOME", tmp)
+			old, _ := os.Getwd()
+			defer os.Chdir(old)
+			if err := os.Chdir(tmp); err != nil {
+				t.Fatal(err)
+			}
+			writeGlobal(t, "[provider.gl]\ntype = \"gitlab\"\n[[view]]\nname = \"a\"\nprovider = \"gl\"\n"+tt.extra)
+			_, err := Load()
+			if tt.wantErr == "" && err != nil {
+				t.Fatal(err)
+			}
+			if tt.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tt.wantErr)) {
+				t.Fatalf("err = %v, want %q", err, tt.wantErr)
 			}
 		})
 	}

@@ -55,7 +55,7 @@ func TestEndEventCarriesClaudeSession(t *testing.T) {
 			runAll(m.onSessions(sessionsMsg{infos: []session.Info{dead}}))
 		}},
 		{"killed", "killed", true, func(m *Model) {
-			press(m, "x")
+			press(m, " ", "s", "c")
 			settle(m, press(m, "y"))
 		}},
 	}
@@ -106,13 +106,13 @@ func TestInterruptKeepsClaudeSession(t *testing.T) {
 	claudeHook(t, alive.Name, "abc")
 	sidecar := filepath.Join(app.StateDir(), "sessions", alive.Name+".claude.json")
 
-	press(m, "X")
+	press(m, " ", "s", "i")
 	settle(m, press(m, "y"))
 	if _, err := os.Stat(sidecar); err != nil {
 		t.Errorf("Claude session file gone after an interrupt: %v", err)
 	}
 
-	press(m, "x")
+	press(m, " ", "s", "c")
 	settle(m, press(m, "y"))
 	evs := history.For("1")
 	if len(evs) != 2 {
@@ -169,11 +169,11 @@ func TestEndEventCarriesDuration(t *testing.T) {
 			runAll(m.onSessions(sessionsMsg{infos: []session.Info{dead}}))
 		}},
 		{"killed", "killed", func(m *Model) {
-			press(m, "x")
+			press(m, " ", "s", "c")
 			settle(m, press(m, "y"))
 		}},
 		{"interrupted", "interrupted", func(m *Model) {
-			press(m, "X")
+			press(m, " ", "s", "i")
 			settle(m, press(m, "y"))
 		}},
 	}
@@ -277,11 +277,11 @@ func TestEndEventCarriesTokens(t *testing.T) {
 			runAll(m.onSessions(sessionsMsg{infos: []session.Info{dead}}))
 		}},
 		{"killed", "killed", func(m *Model) {
-			press(m, "x")
+			press(m, " ", "s", "c")
 			settle(m, press(m, "y"))
 		}},
 		{"interrupted", "interrupted", func(m *Model) {
-			press(m, "X")
+			press(m, " ", "s", "i")
 			settle(m, press(m, "y"))
 		}},
 	}

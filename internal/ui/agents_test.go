@@ -285,10 +285,10 @@ func TestClosedAgentViewStopsPolling(t *testing.T) {
 }
 
 func TestAgentKeyIsListed(t *testing.T) {
-	if !strings.Contains(builtinKeys, "A") {
-		t.Error("A is not in builtinKeys")
-	}
 	m := sessModel(t)
+	if m.keymap().Key("agent_view") != "A" {
+		t.Error("A is not the agent view's key")
+	}
 	m.views[0].items = []item.Item{}
 	if help := strings.Join(m.helpLines(), "\n"); !strings.Contains(ansi.Strip(help), "A ") || !strings.Contains(help, "agent view") {
 		t.Error("help does not list A")

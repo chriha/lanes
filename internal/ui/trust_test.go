@@ -102,7 +102,9 @@ func TestTrustDialogView(t *testing.T) {
 }
 
 func TestReloadChecksTrust(t *testing.T) {
-	const before, after = "# a\n", "# b\n"
+	// the default global config defines no view: the project config brings one
+	const view = "[provider.p]\ntype = \"command\"\ncommand = \"echo []\"\n[[view]]\nname = \"v\"\nprovider = \"p\"\n"
+	const before, after = "# a\n" + view, "# b\n" + view
 	tests := []struct {
 		name        string
 		always      bool    // the root is trusted always, not by hash

@@ -72,7 +72,7 @@ func TestInterruptTargets(t *testing.T) {
 			for _, id := range tt.marked {
 				m.marks[id] = true
 			}
-			cmd := press(m, "X")
+			cmd := press(m, " ", "s", "i")
 			if tt.prompt == "" {
 				if m.mode == modeConfirm || cmd != nil {
 					t.Fatalf("asked %v / command %v, want neither", m.mode == modeConfirm, cmd != nil)
@@ -112,7 +112,7 @@ func TestInterruptCancelled(t *testing.T) {
 	log := paneTmux(t, 0)
 	m.sessions = []session.Info{{Name: "fix~1", Action: "fix", ItemKey: "1"}}
 	m.sessByItem["1"] = m.sessions
-	press(m, "X")
+	press(m, " ", "s", "i")
 	if cmd := press(m, "n"); cmd != nil {
 		t.Error("n returned a command")
 	}
@@ -134,7 +134,7 @@ func TestInterruptError(t *testing.T) {
 	m.sess = mgr
 	m.sessions = []session.Info{{Name: "fix~1", Action: "fix", ItemKey: "1"}}
 	m.sessByItem["1"] = m.sessions
-	press(m, "X")
+	press(m, " ", "s", "i")
 	settle(m, press(m, "y"))
 	if !strings.HasPrefix(m.notice, "✗ interrupt fix~1: ") {
 		t.Errorf("notice = %q, want the error", m.notice)
@@ -160,7 +160,7 @@ func TestInterruptAgainForces(t *testing.T) {
 	alive := session.Info{Name: "fix~1", Action: "fix", ItemKey: "1"}
 	m.sessions = []session.Info{alive}
 	m.sessByItem["1"] = m.sessions
-	press(m, "X")
+	press(m, " ", "s", "i")
 	settle(m, press(m, "y"))
 	if !m.interrupted["fix~1"] {
 		t.Fatal("first X did not remember the session")
@@ -186,7 +186,7 @@ func TestSessionsViewInterrupt(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.sess = mgr
-	press(m, "S", "j", "X")
+	press(m, "S", "j", " ", "s", "i")
 	if m.mode != modeConfirm || m.confirm.prompt != "Interrupt 1 running session(s)?" {
 		t.Fatalf("mode %d, confirm %+v; want the interrupt prompt", m.mode, m.confirm)
 	}
@@ -197,11 +197,5 @@ func TestSessionsViewInterrupt(t *testing.T) {
 	runAll(cmd)
 	if raw, _ := os.ReadFile(log); !strings.Contains(string(raw), "display-message -p -t =fix~2: ") {
 		t.Errorf("tmux calls:\n%s\nwant the selected session fix~2 interrupted", raw)
-	}
-}
-
-func TestXIsBuiltin(t *testing.T) {
-	if !strings.Contains(builtinKeys, "X") {
-		t.Error("X is not in builtinKeys")
 	}
 }

@@ -196,7 +196,7 @@ func TestMTogglesRead(t *testing.T) {
 			for _, id := range tt.marks {
 				m.marks[id] = true
 			}
-			if _, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("m")}); cmd != nil {
+			if _, cmd := keySeq(m, " ", "m", "u"); cmd != nil {
 				t.Error("m armed a command (a dwell tick would undo the choice)")
 			}
 
@@ -212,11 +212,5 @@ func TestMTogglesRead(t *testing.T) {
 				t.Errorf("marks not cleared: %v", m.marks)
 			}
 		})
-	}
-}
-
-func TestMIsBuiltIn(t *testing.T) {
-	if !strings.Contains(builtinKeys, "m") {
-		t.Error("m is not in builtinKeys")
 	}
 }

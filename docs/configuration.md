@@ -21,7 +21,7 @@ The project config **overlays** the global one — it does not replace it. You o
 |--------------------|------------------------------------------------------------------------|
 | `[settings]`       | per field — set only `preview = false` and `poll_interval` is kept     |
 | `[theme]`          | per field, also within `[theme.light]`, `[theme.dark]` and `[theme.agent_view]` |
-| `[keymap]`         | per key                                                                |
+| `[keymap]`         | per key, as written (`"<leader>r"` and `" r"` are different entries)   |
 | `[provider.<n>]`   | by name — a provider defined in the project replaces the global one of that name as a whole |
 | `[action.<n>]`     | by name, as a whole                                                    |
 | `[[view]]`         | by `name` — same name replaces the global view, new names are appended |
@@ -180,6 +180,7 @@ no_update_check = false # never check GitHub for a newer lanes release or fetch 
 claude_dir    = "~/.claude"   # show this Claude profile's usage in the footer (see Claude Code integration)
 stuck_after   = "10m"   # flag a working Claude session that made no hook event for this long as stuck (see usage.md); 0 = off
 max_claude_sessions = 3 # live action sessions (waiting Claude ones excluded) before more starts queue; 0 = no limit (see Running on many items)
+leader        = "space" # the key <leader> stands for in [keymap]: "space" or one key such as "," (see usage.md#keys)
 
 [provider.<name>]
 type    = "gitlab"      # or "github", "github-issues", "linear", "auto" (github for a github.com origin, else gitlab), "command"
@@ -203,7 +204,7 @@ labels = ["<label>"]               # any of them (case-insensitive) shows the ma
 color  = "#RRGGBB"                 # optional; #RGB or #RRGGBB, empty = text color
 
 [keymap]
-<key> = "<action name>"     # single character, e.g. r
+"<keys>" = "<action or built-in name>"  # vim notation, e.g. r, gx, "<leader>r", "<c-o>"; "" unbinds (see usage.md#keys)
 
 [action.<name>]
 type    = "session"         # or "run"

@@ -19,13 +19,16 @@ a failing line in parentheses.
 - **`auto: cannot detect the forge …`** — the directory has no `origin` remote; set `type = "github"` or
   `type = "gitlab"` on the provider (in a `.lanes.toml` for that project).
 - **`tmux not found in PATH`** — install tmux (≥ 3.2).
-- **A key does nothing** — it may be a built-in key; open `?` and look at the actions list, shadowed bindings
-  are flagged.
+- **A key does nothing** — a longer binding of yours may start with it (binding `g` and `gx`), so lanes waits
+  for the next key; open `?` and look at "your keys", such bindings are flagged. Built-in keys moved behind the
+  leader (`space`): see [Keys](usage.md#keys).
 - **An action reports `no field "x"; this item's identifier is …`** — the template uses a field the item does
-  not have; check the name against `p`. **`map has no entry for key "x"`** means `{{.vars.x}}` is not defined:
+  not have; check the name against `P`. **`map has no entry for key "x"`** means `{{.vars.x}}` is not defined:
   add it to the action's `vars`.
 - **The list is empty** — the filter excludes everything, or its fields don't exist for that provider. Press
   `F` to look at the filter, or `:filter reset`.
+- **`lanes connect` shows `Pane is dead`** — the lanes UI on the host fails at startup, usually its config; see
+  [When the UI shows "Pane is dead"](remote.md#when-the-ui-shows-pane-is-dead).
 - **Start fresh** — delete `~/.local/state/lanes` and `~/.cache/lanes` (and the config if you want the
   defaults back). Running sessions: `tmux -L lanes-<project> kill-server`.
 

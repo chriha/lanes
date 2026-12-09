@@ -78,11 +78,11 @@ func TestNoticeLevels(t *testing.T) {
 		}, lvErr},
 		{"tmux unavailable", func(t *testing.T, m *Model) { m.sess = nil; m.runCommand("prune") }, lvWarn},
 		{"unknown command", func(t *testing.T, m *Model) { m.runCommand("bogus") }, lvWarn},
-		{"built-in key ignored on reload", func(t *testing.T, m *Model) {
+		{"unreachable key on reload", func(t *testing.T, m *Model) {
 			project(t)
-			cfgFile(t, "[provider.p]\ntype = \"command\"\ncommand = \"true\"\n[[view]]\nname = \"v\"\nprovider = \"p\"\n[action.quick]\ntype = \"run\"\nrun = \"true\"\n[keymap]\nj = \"quick\"\n")
+			cfgFile(t, "[provider.p]\ntype = \"command\"\ncommand = \"true\"\n[[view]]\nname = \"v\"\nprovider = \"p\"\n[action.quick]\ntype = \"run\"\nrun = \"true\"\n[keymap]\ng = \"quick\"\ngx = \"quick\"\n")
 			landReload(t, m, m.reload())
-			if !strings.Contains(m.notice, "built in and ignored") {
+			if !strings.Contains(m.notice, "never fires") {
 				t.Fatalf("notice = %q", m.notice)
 			}
 		}, lvWarn},

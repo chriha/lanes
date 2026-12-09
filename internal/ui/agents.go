@@ -125,7 +125,7 @@ func (m *Model) openAgents(s session.Info, back mode, title string) tea.Cmd {
 	a.fv.SetSize(m.width, m.height)
 	a.fv.SetSession(s.Name, title, s.Created, time.Now())
 	a.fv.Apply(flowview.HookEvent{Hook: s.Claude})
-	m.agents, m.mode, m.pendingG = a, modeAgents, false
+	m.agents, m.mode, m.pending = a, modeAgents, nil
 	m.syncUsage5h()
 	cmds := []tea.Cmd{a.fv.Init(), a.poll()}
 	if a.sampling() {

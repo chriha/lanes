@@ -198,7 +198,7 @@ compile, is a config error. Groups are set in the config only (global or project
 | `j` / `k`, `↓` / `↑`| move down / up                                     |
 | `gg` / `G`          | first / last item                                  |
 | `ctrl-d` / `ctrl-u` | half a page down / up                              |
-| `space`             | mark / unmark the item, then move down             |
+| `v`                 | mark / unmark the item, then move down             |
 | `V`                 | mark all items of the view, or unmark them if all are marked |
 | `esc`               | clear marks and the search                         |
 | `enter`             | jump into the item's newest session (opens the URL if it has none) |
@@ -206,36 +206,69 @@ compile, is a config error. Groups are set in the config only (global or project
 | `y`                 | copy the item's ID to the clipboard (all marked IDs, space-separated, if any are marked; over SSH via OSC 52) |
 | `Y`                 | copy the item's URL to the clipboard (all marked items' URLs, one per line, if any are marked; items without a URL are skipped) |
 | `Q`                 | switch to the [queue view](actions.md#running-on-many-items) (the tab before the sessions tab) |
-| `x`                 | close the item's sessions (asks first) and drop its queued starts, in every view (only queued starts: dropped at once; both: one prompt); in the queue view: drop the entry only; in the sessions view: close the marked sessions or the one under the cursor |
-| `r`                 | in the queue view: start the entry (all marked entries, if any are marked) now, past the [session limit](actions.md#running-on-many-items); elsewhere `r` is free for an action key |
-| `X`                 | interrupt the item's running sessions and keep their output (asks first; again: `SIGKILL`); in the sessions view: of the marked sessions or the one under the cursor |
-| `t`                 | open a shell for the item and jump into it (see [Shell sessions](actions.md#shell-sessions)) |
-| `gp`                | jump to the item's pair: a ticket's PR or a PR's ticket, in the first view that lists it (see [Row badges](#row-badges)); `g` wins over an action key `p` |
+| `<leader>sc`        | close the item's sessions (asks first) and drop its queued starts, in every view (only queued starts: dropped at once; both: one prompt); in the queue view: drop the entry only; in the sessions view: close the marked sessions or the one under the cursor |
+| `s`                 | in the queue view: start the entry (all marked entries, if any are marked) now, past the [session limit](actions.md#running-on-many-items); elsewhere `s` is free for an action key |
+| `<leader>si`        | interrupt the item's running sessions and keep their output (asks first; again: `SIGKILL`); in the sessions view: of the marked sessions or the one under the cursor |
+| `<leader>is`        | open a shell for the item and jump into it (see [Shell sessions](actions.md#shell-sessions)) |
+| `gp`                | jump to the item's pair: a ticket's PR or a PR's ticket, in the first view that lists it (see [Row badges](#row-badges)) |
 | `gr`                | resume the item's newest finished Claude session (see [Resuming a Claude session](claude.md#resuming-a-claude-session)) |
-| `i`                 | show the item's history                            |
-| `d`                 | item details: every field untruncated, description, pipeline, threads and comments (scroll with `j`/`k`, `ctrl-d`/`ctrl-u`, `g`/`G`; `J`/`K` move between threads, `n`/`N` jump to the next/previous open thread, `enter`/`space` fold the one under the cursor, `za`/`zA` fold/unfold all, `o` opens it in the browser, `Y` copies its URL; close with `q`/`esc`) |
-| `N`                 | edit the item's note in `$VISUAL` / `$EDITOR` (save it empty to delete it) |
-| `m`                 | mark the item unread (all marked items, if any are marked); when all of them are unread: mark them read (see [Row badges](#row-badges)) |
-| `z`                 | [snooze](#snoozing) the item (all marked items, if any are marked); on a snoozed item: unsnooze it |
-| `n`                 | jump into the next session that is asking or waiting (any view) |
+| `<leader>ih`        | show the item's history                            |
+| `<leader>id`        | item details: every field untruncated, description, pipeline, threads and comments (scroll with `j`/`k`, `ctrl-d`/`ctrl-u`, `g`/`G`; `J`/`K` move between threads, `n`/`N` jump to the next/previous open thread, `enter`/`space` fold the one under the cursor, `za`/`zA` fold/unfold all, `o` opens it in the browser, `Y` copies its URL; close with `q`/`esc`) |
+| `<leader>in`        | edit the item's note in `$VISUAL` / `$EDITOR` (save it empty to delete it) |
+| `u`                 | mark the item unread (all marked items, if any are marked); when all of them are unread: mark them read (see [Row badges](#row-badges)) |
+| `<leader>iz`        | [snooze](#snoozing) the item (all marked items, if any are marked); on a snoozed item: unsnooze it |
+| `<leader>sn`        | jump into the next session that is asking or waiting (any view) |
 | `S`                 | switch to the [sessions view](actions.md#sessions-jump-close-status) (the last tab): every session, also of items no longer listed |
 | `A`                 | [agent view](claude.md#agent-view) of the item's newest Claude session |
-| `p`                 | toggle the preview pane                            |
+| `P`                 | toggle the preview pane                            |
 | `F`                 | edit the current view's filter                     |
 | `R`                 | refresh data now                                   |
 | `ctrl-r`            | reload the config now                              |
 | `?`                 | help: keys, actions, commands, config paths and the fields per provider (scroll with `j`/`k`, `ctrl-d`/`ctrl-u`, `g`/`G`; close with `q`) |
 | `q`                 | quit after confirming — sessions keep running      |
 
-Any other key you bind in `[keymap]` runs its [action](actions.md#actions). Built-in keys cannot be rebound; if you try,
-the help marks the binding as shadowed and the reload message tells you. `X` became a built-in key with
-interrupt, and `Q` for the queue view; an older `[keymap]` binding of either is now shadowed.
+`<leader>` is `space` unless you set another key (see [Keys](#keys)). After the leader, or `g`, the footer lists
+the keys that may follow and what they do; `esc` cancels, and a key that continues no binding cancels the sequence
+and acts on its own.
+
+### Keys
+
+Every key in the table above is a built-in command with a name, and `[keymap]` binds key sequences to built-in
+commands and [actions](actions.md#actions) alike, in vim notation:
+
+```toml
+[settings]
+leader = "space"             # the key <leader> stands for: "space" (default) or one key such as ","
+
+[keymap]
+r = "review"                 # an action
+"<leader>rr" = "review"      # a sequence
+"<leader>d" = "item_details" # a built-in command on another key (it stays on <leader>id as well)
+"<leader>id" = ""            # unbind a sequence
+"<c-o>" = "open_url"
+```
+
+- **Notation**: every character is a key (case matters: `V` is shift-v); `<leader>`, `<space>`, `<tab>`, `<s-tab>`,
+  `<cr>` (enter), `<esc>`, `<bs>`, `<lt>` (`<`), `<c-x>` (ctrl-x), and any other `<name>` as the terminal reports it
+  (`<up>`, `<pgdown>`, `<f1>`). Quote keys with `<` or spaces in TOML.
+- **Your binding wins**: binding keys a built-in uses replaces the built-in there, and so does binding keys that
+  start or extend a built-in's: `"<leader>isr"` takes `<leader>is` from `item_shell`, `g` takes `gg`, `gp` and `gr`.
+  The built-in stays on its other keys, if any; `?` shows the keys every command is on, `-` for an unbound one.
+- **Prefixes**: among your own bindings, a sequence that a longer one starts with never fires (binding `g` and
+  `gx`); the help marks it and the reload message names it. Waiting has no timeout.
+- **Fixed keys**: `ctrl-c` quits, `1`-`9` switch views when not bound, and `s` starts entries in the queue view.
+- **Built-in names**: `down`, `up`, `top`, `bottom`, `half_down`, `half_up`, `next_view`, `prev_view`, `queue_view`,
+  `sessions_view`, `mark`, `mark_all`, `toggle_unread`, `clear`, `search`, `command_line`, `edit_filter`, `jump`,
+  `close_sessions`, `interrupt_sessions`, `item_shell`, `jump_pair`, `resume_claude`, `item_details`,
+  `item_history`, `item_note`, `snooze`, `next_asking`, `agent_view`, `toggle_preview`, `open_url`, `copy_id`,
+  `copy_url`, `refresh`, `reload_config`, `help`, `quit`. An action cannot have one of these names.
+- The detail, help and agent screens keep their own keys.
 
 ### Jumping in after a tmux upgrade
 
 Sessions run on lanes' own tmux server (`tmux -L lanes-<project>`), started by the tmux that was installed back
 then. After a tmux upgrade the new `tmux` client may fail to attach to that older server (`open terminal failed:
-not a terminal`): the session flashes up and you are back in lanes. So before every jump (`enter`, `n`, the
+not a terminal`): the session flashes up and you are back in lanes. So before every jump (`enter`, `<leader>sn`, the
 sessions view, an action with `jump = true`) lanes compares the installed `tmux -V` with the version of the
 running server. On a mismatch it asks first:
 
@@ -304,7 +337,7 @@ sessions. A blue `✎` after the name and any [markers](configuration.md#markers
 item you left a [note](#preview-pane-and-item-history) on.
 
 A **bold title** marks an unread item: it is new, or its title, draft state, badges or provider fields changed since
-you last saw it. The cursor resting on it for a second marks it read; `m` toggles it by hand. Filters see `unread`
+you last saw it. The cursor resting on it for a second marks it read; `u` toggles it by hand. Filters see `unread`
 (`true` / `false`). On the first run every listed item counts as read. Seen items are stored per project
 (`seen.json`, a corrupt file moves to `seen.json.bak` like notes).
 
@@ -339,7 +372,7 @@ tool starts, so give such actions a larger `stuck_after`. The badge only warns: 
 and no notification is sent. Its age updates with the list refresh.
 
 `background` is its own state, not one that needs you: it is not counted in the top-right summary's `?` / `●`, not
-offered by `n`, not announced by a desktop notification and not in `lanes status`. lanes spots a launch from the
+offered by `<leader>sn`, not announced by a desktop notification and not in `lanes status`. lanes spots a launch from the
 `run_in_background` Bash option or a background subagent and clears it on the next prompt or a finished subagent.
 Limit: `background` can show a little too long when a job ends without Claude reacting to it yet; a Claude version
 that renames that option falls back to `waiting`.
@@ -351,7 +384,7 @@ The top right of the screen summarizes live sessions (`◐ 2  ? 1  ● 1`) and w
 
 ## Preview pane and item history
 
-`p` toggles a pane under the list with the selected item's title, URL, author, your note, the provider's fields
+`P` toggles a pane under the list with the selected item's title, URL, author, your note, the provider's fields
 (the identifier — `iid`, `number` or `key` — then branch, labels, reviewers, CI, …), its sessions and its last run.
 An MR/PR in a [stack](#stacks) gets its `base`, `stack_pos`, `stack_size` and `stacked_by` lines after the target
 branch; items in no stack get none.
@@ -377,11 +410,11 @@ when it ends, and count input, cache writes and output, not cache reads (they mo
 Parts the event lacks — a started action has no duration, a run or a non-Claude session no tokens, older history
 lines neither — are left out. The history stores every token count separately.
 
-`d` opens the item's **details** on a full screen, in stacked sections: a header with the id, title, URL, author
+`<leader>id` opens the item's **details** on a full screen, in stacked sections: a header with the id, title, URL, author
 and the pipeline (`ci`) and draft state, then **Fields** with your note and every remaining field untruncated, the
 CI jobs (`ci_jobs`) one per line, so a failed job stays readable when the preview has to cut it short. The values
 line up in one column after the longest key, and a long value wraps under its value column. For GitLab MRs, GitHub
-PRs and issues, Linear and a `command` provider with a [`detail`](providers.md#command) command, pressing `d` also
+PRs and issues, Linear and a `command` provider with a [`detail`](providers.md#command) command, pressing `<leader>id` also
 fetches in the background, once per item version, the **Description**, the **Pipeline** (every job grouped by stage),
 the review **Threads** and the **Comments** (newest last); the fields show at once and the sections fill in.
 Scroll with `j`/`k`, `ctrl-d`/`ctrl-u`, `g`/`G`; `q` or `esc` returns to the list. Open threads start expanded,
@@ -391,11 +424,11 @@ resolved ones collapsed to one line (`✓ resolved · file:line · author · n r
 the cursor in the browser (GitLab and GitHub threads); a thread without a URL (`command` provider), or no thread,
 opens the item's URL. `Y` copies that same URL instead. Folding is kept while lanes runs, also when the details are fetched again.
 
-`i` shows the item's **history**: every action started on it, and how it ended (`finished`, `failed (exit n)`,
+`<leader>ih` shows the item's **history**: every action started on it, and how it ended (`finished`, `failed (exit n)`,
 `killed`). History is stored per project and survives restarts. The end event of a Claude session also shows what
 Claude said last, on one indented line under it (see [the last Claude message](claude.md#the-last-claude-message)).
 
-`N` opens the item's **note** in `$VISUAL` / `$EDITOR` (as `:edit` does): keep your own context there, e.g.
+`<leader>in` opens the item's **note** in `$VISUAL` / `$EDITOR` (as `:edit` does): keep your own context there, e.g.
 "waiting on backend". Saving stores it, saving an empty file deletes it, quitting the editor with an error (vim's
 `:cq`) leaves it unchanged; `:note <text>` sets a one-line note without the editor. A note belongs to the item, not
 to a view: every view that lists the item shows `✎` on its row, and the preview shows the full text. Filters and
@@ -406,12 +439,12 @@ footer and left alone until you save a note, which moves it to `notes.json.bak`.
 
 ## Snoozing
 
-`z` puts the selected item (or all marked items) aside: it opens a prompt (`:snooze`) that takes a duration
+`<leader>iz` puts the selected item (or all marked items) aside: it opens a prompt (`:snooze`) that takes a duration
 (`30m`, `2h`, `3d`), a weekday (`mon`, `friday`: its next occurrence, at midnight) or a date (`2026-11-03`).
 Empty input snoozes **until the item changes**: its title, draft state, badges or provider fields differ on a later
 fetch (your note does not count). Invalid input or a time in the past shows an error and snoozes nothing.
 
 A snoozed item drops out of every view and its tab count; the footer shows how many items of the current view are
-snoozed. `:snoozed` shows them again, dimmed and marked `z`, and `z` on one of them unsnoozes it. Filters and
+snoozed. `:snoozed` shows them again, dimmed and marked `z`, and `<leader>iz` on one of them unsnoozes it. Filters and
 action templates see `snoozed` (`true` / `false`), which is useful with `:snoozed` on. Snoozes are stored per
 project (`snoozes.json`, a corrupt file moves to `snoozes.json.bak` like notes) and removed once they wake.

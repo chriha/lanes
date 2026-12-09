@@ -15,7 +15,7 @@ you what each session is doing (running, working, asking a question, waiting for
  ▌ !1957   fix: clear the change detector by id   sam    ✗ ci  ⚑ 2  ◐ review: working
    !1961   chore: bump dependencies                                 lee    ✓ ci        ? review: asking
  ─────────────────────────────────────────────────────────────────────────────────────────────────
- 2 marked                       j/k move · h/l view · space mark · enter jump · x close · ? help
+ 2 marked                   j move · l view · v mark · enter jump · <leader>sc close · ? help
 ```
 
 > The sketch above is illustrative; run `lanes` for the real thing.
@@ -51,7 +51,7 @@ look at a list, press a key, and the work starts in the background in a session 
   first paint comes from a disk cache so startup is instant.
 - **Vim navigation** — `h j k l`, `gg`/`G`, `ctrl-d`/`ctrl-u`, `/` search, `:` command line.
 - **One-key actions** — bind any shell command to a key; templated with the item's fields.
-- **Multi-select** — mark items with `space`, run an action on all of them, with a confirmation.
+- **Multi-select** — mark items with `v`, run an action on all of them, with a confirmation.
 - **Auto-run on arrival** — a view can start an action by itself on each item that newly enters it (`on_enter`).
 - **Interactive sessions** — actions run in detached tmux sessions on a private tmux server; jump in, interact,
   detach. Your shell, your environment.
@@ -62,8 +62,8 @@ look at a list, press a key, and the work starts in the background in a session 
   shown in the footer.
 - **In-app filter editing** — change a view's filter, or create/delete views, without leaving the UI.
 - **Item history** — per-item log of which actions ran, when and how they ended.
-- **Notes** — your own note per item (`N`), shown in every view, usable in filters and templates.
-- **Snooze** — put an item aside (`z`) until a time or until it changes; it leaves every view until then.
+- **Notes** — your own note per item (`<leader>in`), shown in every view, usable in filters and templates.
+- **Snooze** — put an item aside (`<leader>iz`) until a time or until it changes; it leaves every view until then.
 - **Agent view** — `A` shows a Claude session as a live, scrollable neon dashboard: which agents run, who spawned
   whom, their model, effort, context use and current tool.
 - **Preview pane** — details of the selected item, its sessions and last run.
@@ -143,9 +143,11 @@ install shows nothing, and a failed fetch is retried at the next start. `:change
 2. Run `lanes`. The first time in a project it asks whether you trust it; type `yes` (see
    [Trusting a project](docs/configuration.md#trusting-a-project)).
 
-On first start `lanes` writes a default global config (see [Where things live](docs/configuration.md#where-things-live)) with three
-views — `review`, `mine`, `drafts` — and one `auto` provider named `forge`, which picks GitHub for a `github.com`
-`origin` and GitLab otherwise, and detects the repository from that remote.
+On first start `lanes` writes a default global config (see [Where things live](docs/configuration.md#where-things-live))
+and stops: it defines no provider or view yet. Its commented example has three views — `review`, `mine`, `drafts` —
+and one `auto` provider named `forge`, which picks GitHub for a `github.com` `origin` and GitLab otherwise, and
+detects the repository from that remote. Uncomment that block (the error names the file), or define providers and
+views in the project's `.lanes.toml`, and run `lanes` again.
 Press `?` at any time for the built-in help (scroll with `j`/`k`, close with `q`).
 
 **Scrollbars.** Every scrollable area shows a one-column scrollbar on its right edge while its content overflows: the
@@ -157,6 +159,34 @@ the log's `12/87`, the diagram's `lines`/`cols`) stay.
 
 Then make it yours: press `:edit` (or edit the file in your editor — changes apply immediately), define the
 filters for the lists you care about and bind keys to the commands you run all the time.
+
+### Binding actions to keys
+
+Define an action, then bind it to a key or a key sequence in `[keymap]`:
+
+```toml
+[action.review]
+run = 'claude --settings {{.settings}} "/review {{.url}}"'
+
+[action.ready]
+type = "run"
+refresh = true
+run = 'gh pr ready {{.number}}'
+
+[keymap]
+r = "review"              # one key
+"<leader>pr" = "ready"    # space, then p, then r
+```
+
+The action runs on the marked items (`v` marks), or on the item under the cursor. Keys use vim notation: every
+character is a key, `<leader>` is `space` (change it with `[settings] leader = ","`), and `<c-x>`, `<tab>`, `<cr>`,
+`<esc>` name the special keys; quote keys that contain `<`. After the leader, the footer lists the keys that may
+follow.
+
+The same table moves built-in commands, by name: `"<leader>d" = "item_details"` adds a key for the details screen,
+and `"<leader>iz" = ""` unbinds snoozing. Your binding wins over a built-in one on the same keys, so `v = "review"`
+takes `v` from marking. `?` shows every key and the built-in names; see [Keys](docs/usage.md#keys) and
+[Actions](docs/actions.md).
 
 Besides the TUI, `lanes` has these commands:
 

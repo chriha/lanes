@@ -27,7 +27,7 @@ without the flag simply show `▶` while running.
 When a Claude session ends (finished, failed, killed or interrupted), lanes reads its transcript and stores the
 last thing Claude said in the end event as `summary`: the text of the newest assistant message written since the
 session was created (messages with tool calls only are skipped), on one line with the whitespace collapsed and
-control sequences stripped, cut to 300 characters. The `i` history screen shows it under the event. It is left
+control sequences stripped, cut to 300 characters. The `<leader>ih` history screen shows it under the event. It is left
 out when the transcript is missing or has no such text; history files without it load unchanged, and older lanes
 versions ignore the field.
 
@@ -52,7 +52,7 @@ resume = 'claude --settings {{.settings}} --resume {{.claude_session}}'
 has `resume`, renders `resume` like `run` (with the action's `cwd`, which Claude needs to find the session),
 plus `{{.claude_session}}`, and starts it in that action's session, restarting a finished one. Marks are
 ignored and kept. If the action's session is still running, the footer says `work is still running — enter
-jumps` and nothing starts; with nothing to resume, it says so. `gr` wins over a `[keymap]` binding of `r`.
+jumps` and nothing starts; with nothing to resume, it says so. A `[keymap]` binding of `r` does not affect `gr`.
 After `/clear` inside Claude, `gr` resumes the conversation that followed it.
 
 ## Usage in the footer

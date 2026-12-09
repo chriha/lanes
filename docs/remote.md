@@ -63,7 +63,7 @@ leaves lanes and all its sessions running: the queue and `on_enter` actions carr
 again to resume the same UI. The forwarded socket is replaced on every connect, so a stale one from an ungraceful
 disconnect does not get in the way.
 
-Jumping into a session (`enter`, `t`, `n`) opens it in a popup, as plain lanes does inside tmux. `ctrl-b d` closes
+Jumping into a session (`enter`, `<leader>is`, `<leader>sn`) opens it in a popup, as plain lanes does inside tmux. `ctrl-b d` closes
 only the popup and returns you to the lanes UI; the connection stays up. Detaching from the lanes UI itself
 disconnects.
 
@@ -110,6 +110,26 @@ lanes doctor devbox
 ```
 
 adds checks for the host to the usual ones: that `ssh` reaches it without a prompt, and the lanes version it runs.
+
+## When the UI shows "Pane is dead"
+
+The UI on the host started and exited at once, most often because of a config it cannot load (a broken global
+config or `.lanes.toml`, or a provider that fails at startup). The host's tmux server keeps finished panes, so you
+see `Pane is dead` instead of the error, and deleting the session does not help: the next `connect` creates it again
+and it dies the same way.
+
+See the error by starting the UI on the host without tmux, or by checking the config there:
+
+```sh
+ssh -t devbox 'cd ~/work/proj && LANES_REMOTE_HOST=devbox lanes'
+ssh devbox 'cd ~/work/proj && lanes doctor'
+```
+
+Fix the cause, then kill the dead session, since `connect` reattaches to it rather than starting a new UI:
+
+```sh
+ssh devbox 'tmux -L lanes-<project> kill-session -t ui-<hash>'   # names: tmux -L lanes-<project> ls
+```
 
 ## Limits
 

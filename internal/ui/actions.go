@@ -301,7 +301,7 @@ func execTemplate(t *template.Template, err error, data map[string]any) (string,
 	var b bytes.Buffer
 	if err := t.Execute(&b, data); err != nil {
 		if m := missingKey.FindStringSubmatch(err.Error()); m != nil {
-			return "", fmt.Errorf("no field %q; this item's identifier is %q (see fields with p)", m[1], identifierKey(data))
+			return "", fmt.Errorf("no field %q; this item's identifier is %q (see fields with P)", m[1], identifierKey(data))
 		}
 		return "", err
 	}

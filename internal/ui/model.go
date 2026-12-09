@@ -1480,7 +1480,7 @@ func (m *Model) keyCommand(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 }
 
 func (m *Model) listHeight() int {
-	h := m.height - 4 // header, rule, rule, footer
+	h := m.height - 3 - len(m.footerLines()) // header, rule, rule, footer
 	if m.preview_ {
 		h -= previewH + 1
 	}
@@ -1871,14 +1871,18 @@ func (m *Model) row(it item.Item, selected bool, idW int) string {
 	return line
 }
 
-func (m *Model) footer() string {
+// footer is the bottom of the list screen: one line, or more when its key hints do not fit the width.
+func (m *Model) footer() string { return strings.Join(m.footerLines(), "\n") }
+
+// footerLines are the footer's lines, top to bottom; the list shrinks by the lines past the first.
+func (m *Model) footerLines() []string {
 	switch m.mode {
 	case modeSearch:
-		return m.search.View()
+		return []string{m.search.View()}
 	case modeCommand:
-		return m.cmdline.View()
+		return []string{m.cmdline.View()}
 	case modeConfirm:
-		return " " + sWarn.Render(m.confirm.prompt) + sDim.Render("  y/enter yes · n/esc no")
+		return []string{" " + sWarn.Render(m.confirm.prompt) + sDim.Render("  y/enter yes · n/esc no")}
 	}
 	if len(m.pending) > 0 {
 		return m.whichKey()
@@ -1909,23 +1913,66 @@ func (m *Model) footer() string {
 		}
 		left += sDim.Render(sep + fmt.Sprintf(seg.format, seg.n))
 	}
-	hint := sDim.Render(m.hint("down", "move", "next_view", "view", "mark", "mark", "jump", "jump", "close_sessions", "close", "toggle_preview", "preview", "help", "help"))
+	hint := m.hint("down", "move", "next_view", "view", "mark", "mark", "jump", "jump", "close_sessions", "close", "toggle_preview", "preview", "help", "help")
 	if m.onQueue() {
-		hint = sDim.Render(m.hint("down", "move", "mark", "mark", "", "r start now", "close_sessions", "drop", "help", "help"))
+		hint = m.hint("down", "move", "mark", "mark", "", "r start now", "close_sessions", "drop", "help", "help")
 	}
 	if m.onSessionsTab() {
-		hint = sDim.Render(m.hint("down", "move", "next_view", "view", "mark", "mark", "search", "search", "jump", "jump", "agent_view", "agents", "close_sessions", "close", "interrupt_sessions", "interrupt", "help", "help"))
+		hint = m.hint("down", "move", "next_view", "view", "mark", "mark", "search", "search", "jump", "jump", "agent_view", "agents", "close_sessions", "close", "interrupt_sessions", "interrupt", "help", "help")
 	}
-	gap := m.width - lipgloss.Width(left) - lipgloss.Width(hint) - 1
-	if gap < 1 {
-		return left
-	}
-	return left + strings.Repeat(" ", gap) + hint
+	return m.layoutFooter(left, hint)
 }
 
-// hint renders the footer's key hint from pairs of built-in command and label ("down", "move" → "j move"), skipping
+// layoutFooter puts left at the left of the footer and the hint parts right-aligned after it. When they do not fit
+// one line the hint wraps onto lines of its own, below left when left does not fit beside the hint's first line.
+func (m *Model) layoutFooter(left string, hint []string) []string {
+	right := func(s string, used int) string {
+		gap := m.width - used - lipgloss.Width(s) - 1
+		return strings.Repeat(" ", max(gap, 1)) + sDim.Render(s)
+	}
+	rows := wrapJoin(hint, " · ", max(m.width-2, 1))
+	if len(rows) == 0 {
+		return []string{left}
+	}
+	lw := lipgloss.Width(left)
+	var lines []string
+	if lw+1+lipgloss.Width(rows[0])+1 <= m.width {
+		lines = append(lines, left+right(rows[0], lw))
+	} else {
+		lines = append(lines, left, right(rows[0], 0))
+	}
+	for _, r := range rows[1:] {
+		lines = append(lines, right(r, 0))
+	}
+	return lines
+}
+
+// wrapJoin joins parts with sep into lines at most width cells wide, breaking only between parts; a part wider than
+// width is truncated.
+func wrapJoin(parts []string, sep string, width int) []string {
+	var lines []string
+	cur := ""
+	for _, p := range parts {
+		p = ansi.Truncate(p, width, "…")
+		switch {
+		case cur == "":
+			cur = p
+		case lipgloss.Width(cur)+lipgloss.Width(sep)+lipgloss.Width(p) <= width:
+			cur += sep + p
+		default:
+			lines = append(lines, cur)
+			cur = p
+		}
+	}
+	if cur != "" {
+		lines = append(lines, cur)
+	}
+	return lines
+}
+
+// hint lists the footer's key hints from pairs of built-in command and label ("down", "move" → "j move"), skipping
 // unbound commands; an empty command keeps an empty slot.
-func (m *Model) hint(pairs ...string) string {
+func (m *Model) hint(pairs ...string) []string {
 	var parts []string
 	for i := 0; i+1 < len(pairs); i += 2 {
 		if pairs[i] == "" {
@@ -1936,22 +1983,51 @@ func (m *Model) hint(pairs ...string) string {
 			parts = append(parts, k+" "+pairs[i+1])
 		}
 	}
-	return strings.Join(parts, " · ")
+	return parts
 }
 
-// whichKey is the footer while a key sequence is pending: the keys typed so far and what may follow them.
-func (m *Model) whichKey() string {
+// whichKey is the footer while a key sequence is pending: a line with the keys typed so far, then what may follow
+// them in as many columns as fit the width, as many lines as it takes.
+func (m *Model) whichKey() []string {
 	km := m.keymap()
-	var b strings.Builder
-	b.WriteString(" " + sKey.Render(km.Display(m.pending)) + sDim.Render(" → "))
-	for i, n := range km.Continuations(m.pending) {
-		if i > 0 {
-			b.WriteString(sDim.Render(" · "))
-		}
-		b.WriteString(sKey.Render(n.Key) + " " + sText.Render(n.Label))
+	next := km.Continuations(m.pending)
+	head := " " + sKey.Render(km.Display(m.pending)) + sDim.Render(" →")
+	if hw, cw := lipgloss.Width(head), len("esc cancel")+1; hw+cw+2 <= m.width {
+		head += strings.Repeat(" ", m.width-hw-cw) + sDim.Render("esc cancel")
 	}
-	b.WriteString(sDim.Render("   esc cancel"))
-	return ansi.Truncate(b.String(), m.width, "…")
+	kw, cell := 0, 0
+	for _, n := range next {
+		kw = max(kw, lipgloss.Width(n.Key))
+	}
+	for _, n := range next {
+		cell = max(cell, kw+1+lipgloss.Width(n.Label))
+	}
+	const indent, gutter = 3, 3
+	cell = min(cell, max(m.width-indent-1, 1))
+	cols := max((m.width-indent+gutter)/(cell+gutter), 1)
+	rows := (len(next) + cols - 1) / cols
+	lines := []string{head}
+	for r := 0; r < rows; r++ {
+		var b strings.Builder
+		b.WriteString(strings.Repeat(" ", indent))
+		for c := 0; c < cols; c++ { // column-major, so the sorted keys read down each column
+			i := c*rows + r
+			if i >= len(next) {
+				break
+			}
+			n := next[i]
+			if c > 0 {
+				b.WriteString(strings.Repeat(" ", gutter))
+			}
+			label := ansi.Truncate(n.Label, cell-kw-1, "…")
+			b.WriteString(sKey.Render(n.Key) + strings.Repeat(" ", kw-lipgloss.Width(n.Key)+1) + sText.Render(label))
+			if c < cols-1 && i+rows < len(next) {
+				b.WriteString(strings.Repeat(" ", cell-kw-1-lipgloss.Width(label)))
+			}
+		}
+		lines = append(lines, b.String())
+	}
+	return lines
 }
 
 // helpRow renders a help row, the key padded to kw cells, wrapping a text longer than the screen onto continuation

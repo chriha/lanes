@@ -107,3 +107,46 @@ func TestSessionsViewUsesBindings(t *testing.T) {
 		t.Errorf("%d sessions marked, want 2 (M bound to mark, V by default)", len(m.sessMarks))
 	}
 }
+
+// TestFooterGrows checks that a footer too wide for the screen wraps onto more lines instead of losing hints, and that
+// the screen still fills exactly the terminal's height.
+func TestFooterGrows(t *testing.T) {
+	tests := []struct {
+		name  string
+		keys  []string
+		want  []string
+		width int
+		multi bool // the footer takes more than one line
+	}{
+		{name: "hint fits", width: 200, want: []string{"j move", "? help"}},
+		{name: "hint wraps", width: 40, multi: true, want: []string{"j move", "l view", "V mark", "enter jump", "? help"}},
+		{name: "which-key fits in columns", width: 200, keys: []string{" "}, multi: true, want: []string{"<leader> →", "i +3", "m +2", "t shell", "z snooze", "esc cancel"}},
+		{name: "which-key narrow", width: 30, keys: []string{" "}, multi: true, want: []string{"<leader> →", "i +3", "m +2", "t shell", "z snooze"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := newBackoffModel(t)
+			m.Update(fetchedMsg{name: "p", items: mkItems("a", "b", "c")})
+			m.width, m.height = tt.width, 20
+			nav(m, tt.keys...)
+			lines := m.footerLines()
+			f := ansi.Strip(strings.Join(lines, "\n"))
+			for _, want := range tt.want {
+				if !strings.Contains(f, want) {
+					t.Errorf("footer lacks %q:\n%s", want, f)
+				}
+			}
+			if (len(lines) > 1) != tt.multi {
+				t.Errorf("footer has %d lines, want more than one: %v\n%s", len(lines), tt.multi, f)
+			}
+			for _, l := range lines {
+				if w := ansi.StringWidth(l); w > tt.width {
+					t.Errorf("footer line is %d wide, screen %d: %q", w, tt.width, ansi.Strip(l))
+				}
+			}
+			if got := strings.Count(m.View(), "\n") + 1; got != m.height {
+				t.Errorf("screen has %d lines, want the terminal's %d", got, m.height)
+			}
+		})
+	}
+}

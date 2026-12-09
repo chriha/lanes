@@ -62,8 +62,9 @@ func TestListScrollbar(t *testing.T) {
 		for _, w := range []int{40, 80} {
 			t.Run(fmt.Sprintf("%s/w%d", tt.name, w), func(t *testing.T) {
 				m := newBackoffModel(t)
-				m.width, m.height = w, 10 // list height 6
+				m.width = w
 				m.Update(fetchedMsg{name: "p", items: manyItems(tt.n)})
+				m.height = 9 + len(m.footerLines()) // list height 6, whatever the footer takes
 				nav(m, tt.keys...)
 				lines := listArea(m)
 				if got := strings.TrimSpace(string(barOf(lines))); got != tt.wantBar {

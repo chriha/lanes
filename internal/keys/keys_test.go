@@ -2,6 +2,7 @@ package keys
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -156,7 +157,7 @@ func TestBuild(t *testing.T) {
 }
 
 func TestUnreachable(t *testing.T) {
-	m, err := Build(map[string]string{"g": "review", "<leader>": "review", "r": "review"}, " ", isAction("review"))
+	m, err := Build(map[string]string{"g": "review", "gx": "review", "<leader>r": "review", "<leader>rr": "review", "r": "review"}, " ", isAction("review"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,8 +167,53 @@ func TestUnreachable(t *testing.T) {
 			got = append(got, b.Raw)
 		}
 	}
-	if want := []string{"<leader>", "g"}; !reflect.DeepEqual(got, want) {
+	if want := []string{"<leader>r", "g"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("unreachable = %q, want %q", got, want)
+	}
+}
+
+// TestUserBindingsBeatDefaults checks that a user binding colliding with a default by prefix, either way, wins.
+func TestUserBindingsBeatDefaults(t *testing.T) {
+	tests := []struct {
+		name   string
+		user   map[string]string
+		seq    string // typed keys
+		want   string // target bound to seq; "" = none
+		more   bool   // seq waits for the next key
+		gone   string // a default sequence that no longer binds anything
+		shadow string // built-in that lost the default
+	}{
+		{name: "user sequence under a default", user: map[string]string{"<leader>tr": "review"}, seq: "<leader>tr", want: "review",
+			gone: "<leader>t", shadow: "item_shell"},
+		{name: "user key a default starts with", user: map[string]string{"g": "review"}, seq: "g", want: "review",
+			gone: "gg", shadow: "top"},
+		{name: "unrelated defaults stay", user: map[string]string{"<leader>tr": "review"}, seq: "<leader>i", more: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m, err := Build(tt.user, " ", isAction("review"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			seq, _ := Parse(tt.seq, " ")
+			b, more := m.Lookup(seq)
+			got := ""
+			if b != nil {
+				got = b.Target
+			}
+			if got != tt.want || more != tt.more {
+				t.Errorf("Lookup(%s) = %q, more %v; want %q, more %v", tt.seq, got, more, tt.want, tt.more)
+			}
+			if tt.gone != "" {
+				gone, _ := Parse(tt.gone, " ")
+				if b, _ := m.Lookup(gone); b != nil && !b.User {
+					t.Errorf("default %s still binds %q", tt.gone, b.Target)
+				}
+				if slices.Contains(m.Keys(tt.shadow), tt.gone) {
+					t.Errorf("Keys(%s) = %q, still lists %s", tt.shadow, m.Keys(tt.shadow), tt.gone)
+				}
+			}
+		})
 	}
 }
 

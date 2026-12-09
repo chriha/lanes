@@ -209,12 +209,37 @@ func Build(user map[string]string, leader string, isAction func(string) bool) (*
 			return nil, &KeyError{Key: raw, Err: fmt.Errorf("unknown action or built-in %q", target), Unknown: target}
 		}
 	}
+	m.dropShadowedDefaults()
 	for _, b := range m.bind {
 		for i := 1; i < len(b.Seq); i++ {
 			m.prefix[join(b.Seq[:i])] = true
 		}
 	}
 	return m, nil
+}
+
+// dropShadowedDefaults removes the default bindings that collide with a user binding by prefix, so the user's keys
+// always fire: a default that starts with a user sequence ("gg" under a user "g") would make the user's wait for
+// the next key, and a default that a user sequence starts with ("<leader>t" under a user "<leader>tr") could never
+// fire anyway. The built-in stays on its other keys, if any.
+func (m *Map) dropShadowedDefaults() {
+	user := map[string]bool{}
+	for j, b := range m.bind {
+		if b.User {
+			user[j] = true
+		}
+	}
+	for j, b := range m.bind {
+		if b.User {
+			continue
+		}
+		for u := range user {
+			if strings.HasPrefix(u, j+"\x00") || strings.HasPrefix(j, u+"\x00") {
+				delete(m.bind, j)
+				break
+			}
+		}
+	}
 }
 
 // KeyError is a [keymap] entry that does not resolve. Unknown is the target name when that is the problem.

@@ -19,7 +19,7 @@ a failing line in parentheses.
 - **`auto: cannot detect the forge …`** — the directory has no `origin` remote; set `type = "github"` or
   `type = "gitlab"` on the provider (in a `.lanes.toml` for that project).
 - **`tmux not found in PATH`** — install tmux (≥ 3.2).
-- **A key does nothing** — a longer binding may start with it (binding `g` while `gg` exists), so lanes waits
+- **A key does nothing** — a longer binding of yours may start with it (binding `g` and `gx`), so lanes waits
   for the next key; open `?` and look at "your keys", such bindings are flagged. Built-in keys moved behind the
   leader (`space`): see [Keys](usage.md#keys).
 - **An action reports `no field "x"; this item's identifier is …`** — the template uses a field the item does

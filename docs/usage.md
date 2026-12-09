@@ -251,10 +251,11 @@ r = "review"                 # an action
 - **Notation**: every character is a key (case matters: `V` is shift-v); `<leader>`, `<space>`, `<tab>`, `<s-tab>`,
   `<cr>` (enter), `<esc>`, `<bs>`, `<lt>` (`<`), `<c-x>` (ctrl-x), and any other `<name>` as the terminal reports it
   (`<up>`, `<pgdown>`, `<f1>`). Quote keys with `<` or spaces in TOML.
-- **Your binding wins**: binding keys a built-in uses replaces the built-in there (the built-in stays on its other
-  keys, if any); `?` shows the keys every command is on, `-` for an unbound one.
-- **Prefixes**: a sequence that a longer binding starts with never fires (binding `g` while `gg` exists); the help
-  marks it and the reload message names it. Waiting has no timeout.
+- **Your binding wins**: binding keys a built-in uses replaces the built-in there, and so does binding keys that
+  start or extend a built-in's: `"<leader>tr"` takes `<leader>t` from `item_shell`, `g` takes `gg`, `gp` and `gr`.
+  The built-in stays on its other keys, if any; `?` shows the keys every command is on, `-` for an unbound one.
+- **Prefixes**: among your own bindings, a sequence that a longer one starts with never fires (binding `g` and
+  `gx`); the help marks it and the reload message names it. Waiting has no timeout.
 - **Fixed keys**: `ctrl-c` quits, `1`-`9` switch views when not bound, and `r` starts entries in the queue view.
 - **Built-in names**: `down`, `up`, `top`, `bottom`, `half_down`, `half_up`, `next_view`, `prev_view`, `queue_view`,
   `sessions_view`, `mark`, `mark_all`, `toggle_unread`, `clear`, `search`, `command_line`, `edit_filter`, `jump`,

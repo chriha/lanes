@@ -80,7 +80,7 @@ func TestNoticeLevels(t *testing.T) {
 		{"unknown command", func(t *testing.T, m *Model) { m.runCommand("bogus") }, lvWarn},
 		{"unreachable key on reload", func(t *testing.T, m *Model) {
 			project(t)
-			cfgFile(t, "[provider.p]\ntype = \"command\"\ncommand = \"true\"\n[[view]]\nname = \"v\"\nprovider = \"p\"\n[action.quick]\ntype = \"run\"\nrun = \"true\"\n[keymap]\ng = \"quick\"\n")
+			cfgFile(t, "[provider.p]\ntype = \"command\"\ncommand = \"true\"\n[[view]]\nname = \"v\"\nprovider = \"p\"\n[action.quick]\ntype = \"run\"\nrun = \"true\"\n[keymap]\ng = \"quick\"\ngx = \"quick\"\n")
 			landReload(t, m, m.reload())
 			if !strings.Contains(m.notice, "never fires") {
 				t.Fatalf("notice = %q", m.notice)

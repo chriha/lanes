@@ -141,13 +141,13 @@ func TestQueueView(t *testing.T) {
 		{name: "rows are the queued items in FIFO order with the action name",
 			steps: []autoStep{full("1"), full("1", "4", "2", "3"), pressKeys("Q"), queueIs("4", "2", "3"),
 				listHas("queued review", true)}},
-		{name: "x drops the entry under the cursor and leaves sessions alone",
-			steps: []autoStep{full("1"), full("1", "2", "3", "4"), pressKeys("Q", "j", "x"), queueIs("2", "4"), cursorOn("4"),
+		{name: "close drops the entry under the cursor and leaves sessions alone",
+			steps: []autoStep{full("1"), full("1", "2", "3", "4"), pressKeys("Q", "j", " ", "s", "c"), queueIs("2", "4"), cursorOn("4"),
 				footerHas("dropped 1 from the queue", true)}},
-		{name: "x drops every marked entry",
-			steps: []autoStep{full("1"), full("1", "2", "3", "4"), pressKeys("Q", "V", "j", "j", "V", "x"), queueIs("3")}},
+		{name: "close drops every marked entry",
+			steps: []autoStep{full("1"), full("1", "2", "3", "4"), pressKeys("Q", "v", "j", "j", "v", " ", "s", "c"), queueIs("3")}},
 		{name: "a dropped entry is not started when room frees up",
-			steps: []autoStep{full("1"), full("1", "2", "3"), pressKeys("Q", "x"), poll()}, wantStarts: []string{"review~3"}},
+			steps: []autoStep{full("1"), full("1", "2", "3"), pressKeys("Q", " ", "s", "c"), poll()}, wantStarts: []string{"review~3"}},
 		{name: "search narrows the list, not the queue",
 			steps: []autoStep{full("1"), full("1", "2", "3"), pressKeys("Q"),
 				func(t *testing.T, m *Model, _ *time.Time) {
@@ -319,29 +319,29 @@ func TestQueueRunNow(t *testing.T) {
 		wantStarts []string
 	}{
 		{name: "starts the on_enter entry under the cursor past the limit and removes it",
-			steps: []autoStep{full("1"), full("1", "2", "3"), pressKeys("Q", "r"), queueIs("3"),
+			steps: []autoStep{full("1"), full("1", "2", "3"), pressKeys("Q", "s"), queueIs("3"),
 				footerHas("started queued review on 2", true)},
 			wantStarts: []string{"review~2"}},
 		{name: "starts every marked entry",
-			steps:      []autoStep{full("1"), full("1", "2", "3", "4"), pressKeys("Q", "V", "j", "j", "V", "r"), queueIs("3")},
+			steps:      []autoStep{full("1"), full("1", "2", "3", "4"), pressKeys("Q", "v", "j", "j", "v", "s"), queueIs("3")},
 			wantStarts: []string{"review~2", "review~4"}},
 		{name: "starts a manual entry",
-			steps: []autoStep{full("1"), pressKeys("2"), colon("run review"), queueIs("1"), pressKeys("Q", "r"),
+			steps: []autoStep{full("1"), pressKeys("2"), colon("run review"), queueIs("1"), pressKeys("Q", "s"),
 				queueIs()},
 			wantStarts: []string{"review~1"}},
 		{name: "an entry whose when no longer matches is reported and dropped",
 			steps: []autoStep{full("1"), pressKeys("2"), colon("run review"), queueIs("1"), whenLabel,
-				pressKeys("Q", "r"), queueIs(), footerHas("skipped 1 item(s) (when)", true)}},
+				pressKeys("Q", "s"), queueIs(), footerHas("skipped 1 item(s) (when)", true)}},
 		{name: "a busy entry is reported and dropped",
 			steps: []autoStep{full("1"), full("1", "2"),
 				func(_ *testing.T, m *Model, _ *time.Time) { m.busy[session.Key("2")] = busyState{action: "fix"} },
-				pressKeys("Q", "r"), queueIs(), footerHas("2 busy (fix)", true)}},
+				pressKeys("Q", "s"), queueIs(), footerHas("2 busy (fix)", true)}},
 		{name: "an empty queue runs nothing",
-			steps: []autoStep{pressKeys("Q", "r"), footerHas("nothing to run", true)}},
-		{name: "outside the queue view r stays an action key",
+			steps: []autoStep{pressKeys("Q", "s"), footerHas("nothing to run", true)}},
+		{name: "outside the queue view s stays an action key",
 			steps: []autoStep{full("1"), func(_ *testing.T, m *Model, _ *time.Time) {
-				m.cfg.Keymap = map[string]string{"r": "review"}
-			}, pressKeys("2", "r"), queueIs("1")}},
+				m.cfg.Keymap = map[string]string{"s": "review"}
+			}, pressKeys("2", "s"), queueIs("1")}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -395,24 +395,24 @@ func TestDropQueuedEverywhere(t *testing.T) {
 		wantKilled bool
 	}{
 		{name: "queued item without sessions: dropped at once",
-			steps: []autoStep{full("1"), full("1", "2", "3", "4"), pressKeys("j", "x"), promptIs(""), queueIs("3", "4"),
+			steps: []autoStep{full("1"), full("1", "2", "3", "4"), pressKeys("j", " ", "s", "c"), promptIs(""), queueIs("3", "4"),
 				footerHas("dropped 1 from the queue", true), listHas("queued review", true)}},
 		{name: "the row no longer shows queued",
-			steps: []autoStep{full("1"), full("1", "2"), listHas("queued review", true), pressKeys("j", "x"), listHas("queued review", false)}},
+			steps: []autoStep{full("1"), full("1", "2"), listHas("queued review", true), pressKeys("j", " ", "s", "c"), listHas("queued review", false)}},
 		{name: "marked: queued and with sessions asks once; y does both",
-			steps: []autoStep{full("1"), full("1", "2", "3", "4"), withSession("1"), pressKeys("V", "V", "x"),
+			steps: []autoStep{full("1"), full("1", "2", "3", "4"), withSession("1"), pressKeys("v", "v", " ", "s", "c"),
 				promptIs("Close 1 session(s) (1 running) and drop 1 from the queue?"), queueIs("2", "3", "4"),
 				pressKeys("y"), promptIs(""), queueIs("3", "4"), footerHas("dropped 1 from the queue", true)},
 			wantKilled: true},
 		{name: "marked: n changes nothing",
-			steps: []autoStep{full("1"), full("1", "2", "3", "4"), withSession("1"), pressKeys("V", "V", "x", "n"),
+			steps: []autoStep{full("1"), full("1", "2", "3", "4"), withSession("1"), pressKeys("v", "v", " ", "s", "c", "n"),
 				promptIs(""), queueIs("2", "3", "4")}},
 		{name: "sessions only: the prompt is unchanged",
-			steps: []autoStep{full("1"), full("1", "2"), withSession("1"), pressKeys("x"), promptIs("Close 1 session(s) (1 running)?")}},
+			steps: []autoStep{full("1"), full("1", "2"), withSession("1"), pressKeys(" ", "s", "c"), promptIs("Close 1 session(s) (1 running)?")}},
 		{name: "neither: no sessions here",
-			steps: []autoStep{full("1"), full("1", "2"), pressKeys("x"), promptIs(""), queueIs("2"), footerHas("no sessions here", true)}},
+			steps: []autoStep{full("1"), full("1", "2"), pressKeys(" ", "s", "c"), promptIs(""), queueIs("2"), footerHas("no sessions here", true)}},
 		{name: "a dropped on_enter entry is not queued again by the next fetch",
-			steps: []autoStep{full("1"), full("1", "2", "3"), pressKeys("j", "x"), queueIs("3"), full("1", "2", "3"), queueIs("3")}},
+			steps: []autoStep{full("1"), full("1", "2", "3"), pressKeys("j", " ", "s", "c"), queueIs("3"), full("1", "2", "3"), queueIs("3")}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -429,11 +429,12 @@ func TestDropQueuedEverywhere(t *testing.T) {
 	}
 }
 
-// The queue tab's footer names the queue keys: r start now, x drop; the help has a row for each of Q, r and x.
+// The queue tab's footer names the queue keys: s start now, <leader>sc drop; the help has a row for each of Q, s and
+// <leader>sc.
 func TestQueueKeyHints(t *testing.T) {
 	m, _ := queueModel(t)
 	now := clock()
-	for _, step := range []autoStep{pressKeys("Q"), footerHas("r start now", true), footerHas("x drop", true), footerHas("x close", false)} {
+	for _, step := range []autoStep{pressKeys("Q"), footerHas("s start now", true), footerHas("<leader>sc drop", true), footerHas("<leader>sc close", false)} {
 		step(t, m, &now)
 	}
 	help := strings.Join(strings.Fields(ansi.Strip(strings.Join(m.helpLines(), "\n"))), " ")

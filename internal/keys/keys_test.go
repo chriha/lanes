@@ -113,13 +113,13 @@ func TestBuild(t *testing.T) {
 		{name: "default single key", seq: []string{"j"}, want: "down"},
 		{name: "default leader sequence", seq: []string{" ", "i", "d"}, want: "item_details"},
 		{name: "leader alone waits", seq: []string{" "}, wantMore: true},
-		{name: "leader group waits", seq: []string{" ", "m"}, wantMore: true},
+		{name: "leader group waits", seq: []string{" ", "s"}, wantMore: true},
 		{name: "g waits", seq: []string{"g"}, wantMore: true},
 		{name: "space marks nothing", seq: []string{" ", "q"}},
 		{name: "action on a free key", user: map[string]string{"r": "review"}, seq: []string{"r"}, want: "review", action: true},
-		{name: "user wins over a built-in", user: map[string]string{"x": "review"}, seq: []string{"x"}, want: "review", action: true},
+		{name: "user wins over a built-in", user: map[string]string{"v": "review"}, seq: []string{"v"}, want: "review", action: true},
 		{name: "built-in on another key", user: map[string]string{"<leader>d": "item_details"}, seq: []string{" ", "d"}, want: "item_details"},
-		{name: "unbind", user: map[string]string{"<leader>z": ""}, seq: []string{" ", "z"}},
+		{name: "unbind", user: map[string]string{"<leader>iz": ""}, seq: []string{" ", "i", "z"}},
 		{name: "other leader", leader: ",", seq: []string{",", "i", "d"}, want: "item_details"},
 		{name: "other leader frees space", leader: ",", seq: []string{" "}},
 		{name: "unknown target", user: map[string]string{"r": "nope"}, wantErr: `keymap "r": unknown action or built-in "nope"`},
@@ -183,11 +183,11 @@ func TestUserBindingsBeatDefaults(t *testing.T) {
 		gone   string // a default sequence that no longer binds anything
 		shadow string // built-in that lost the default
 	}{
-		{name: "user sequence under a default", user: map[string]string{"<leader>tr": "review"}, seq: "<leader>tr", want: "review",
-			gone: "<leader>t", shadow: "item_shell"},
+		{name: "user sequence under a default", user: map[string]string{"<leader>isr": "review"}, seq: "<leader>isr", want: "review",
+			gone: "<leader>is", shadow: "item_shell"},
 		{name: "user key a default starts with", user: map[string]string{"g": "review"}, seq: "g", want: "review",
 			gone: "gg", shadow: "top"},
-		{name: "unrelated defaults stay", user: map[string]string{"<leader>tr": "review"}, seq: "<leader>i", more: true},
+		{name: "unrelated defaults stay", user: map[string]string{"<leader>isr": "review"}, seq: "<leader>i", more: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -218,7 +218,7 @@ func TestUserBindingsBeatDefaults(t *testing.T) {
 }
 
 func TestKeys(t *testing.T) {
-	m, err := Build(map[string]string{"<leader>d": "item_details", "<leader>t": "", "P": "review"}, " ", isAction("review"))
+	m, err := Build(map[string]string{"<leader>d": "item_details", "<leader>is": "", "P": "review"}, " ", isAction("review"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -242,14 +242,14 @@ func TestContinuations(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := m.Continuations([]string{" "})
-	want := []Next{{"i", "+3"}, {"m", "+2"}, {"t", "shell"}, {"z", "snooze"}}
+	want := []Next{{"i", "+5"}, {"s", "+3"}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("after <leader>: %v, want %v", got, want)
 	}
-	got = m.Continuations([]string{" ", "m"})
-	want = []Next{{"a", "mark all"}, {"u", "unread / read"}}
+	got = m.Continuations([]string{" ", "s"})
+	want = []Next{{"c", "close sessions"}, {"i", "interrupt sessions"}, {"n", "next session asking"}}
 	if !reflect.DeepEqual(got, want) {
-		t.Errorf("after <leader>m: %v, want %v", got, want)
+		t.Errorf("after <leader>s: %v, want %v", got, want)
 	}
 }
 

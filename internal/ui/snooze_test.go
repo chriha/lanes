@@ -157,7 +157,7 @@ func TestShowSnoozedAndUnsnooze(t *testing.T) {
 		t.Errorf("awake row %q has the z marker", row)
 	}
 	m.cursor = 0
-	nav(m, " ", "z")
+	nav(m, " ", "i", "z")
 	if m.mode != modeNormal {
 		t.Errorf("z on a snoozed item opened the prompt")
 	}
@@ -175,7 +175,7 @@ func TestShowSnoozedAndUnsnooze(t *testing.T) {
 
 func TestZOpensThePrompt(t *testing.T) {
 	m := newNotesModel(t)
-	nav(m, " ", "z")
+	nav(m, " ", "i", "z")
 	if m.mode != modeCommand || m.cmdline.Value() != "snooze " {
 		t.Errorf("mode = %v, cmdline = %q; want the snooze prompt", m.mode, m.cmdline.Value())
 	}

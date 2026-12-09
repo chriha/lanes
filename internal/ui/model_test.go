@@ -166,7 +166,7 @@ func TestRefreshKeepsCursorAndMarks(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			m := newBackoffModel(t)
 			m.Update(fetchedMsg{name: "p", items: mkItems("a", "b", "c", "d")})
-			nav(m, "j", "V") // mark b, cursor on c
+			nav(m, "j", "v") // mark b, cursor on c
 			m.marks["d"] = true
 			if m.selectedID() != "c" {
 				t.Fatalf("setup: selected %q", m.selectedID())

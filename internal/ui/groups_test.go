@@ -139,7 +139,7 @@ func TestGroupedScroll(t *testing.T) {
 
 func TestGroupedCursorSurvivesRefresh(t *testing.T) {
 	m := groupModel(t, []config.Group{{Name: "high", Filter: "n >= 4"}}, "")
-	nav(m, "j", "V") // items: d e f a b c → mark e, cursor on f
+	nav(m, "j", "v") // items: d e f a b c → mark e, cursor on f
 	if m.selectedID() != "f" {
 		t.Fatalf("setup: selected %q", m.selectedID())
 	}

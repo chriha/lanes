@@ -138,6 +138,12 @@ func keySeq(m *Model, keys ...string) (tea.Model, tea.Cmd) {
 	return mod, cmd
 }
 
+// closeKeys and interruptKeys are the default keys of close_sessions and interrupt_sessions.
+var (
+	closeKeys     = []string{" ", "s", "c"}
+	interruptKeys = []string{" ", "s", "i"}
+)
+
 func press(m *Model, keys ...string) tea.Cmd {
 	var cmd tea.Cmd
 	for _, k := range keys {
@@ -335,7 +341,7 @@ func TestSessionsClose(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			m := sessModel(t, session.Info{Name: "fix~1", Action: "fix", ItemKey: "1", Dead: tt.dead})
-			cmd := press(m, "S", "x")
+			cmd := press(m, "S", " ", "s", "c")
 			if asked := m.mode == modeConfirm; asked != tt.confirm {
 				t.Fatalf("asked = %v, want %v", asked, tt.confirm)
 			}
@@ -375,33 +381,33 @@ func TestSessionsMarks(t *testing.T) {
 		keys   []string         // after S
 		polls  [][]session.Info // the next polls
 		after  []string         // keys after the polls
-		key    string           // x or X
+		key    []string         // closeKeys or interruptKeys
 		prompt string           // the confirmation asked
 	}{
 		{"x without marks closes the cursor row", is(alive("a"), dead("b")), []string{"j"}, nil, nil,
-			"x", "Close 1 session(s)?"},
-		{"x on two marked", is(alive("a"), alive("b"), dead("c")), []string{"V", "V"}, nil, nil,
-			"x", "Close 2 session(s) (2 running)?"},
-		{"x on the marked one, not the cursor", is(alive("a"), dead("b"), alive("c")), []string{"j", "V"}, nil, nil,
-			"x", "Close 1 session(s)?"},
-		{"space again unmarks", is(dead("a"), alive("b")), []string{"V", "k", "V"}, nil, nil,
-			"x", "Close 1 session(s) (1 running)?"},
-		{"esc clears marks", is(alive("a"), alive("b"), dead("c")), []string{"V", "V", "esc"}, nil, nil,
-			"x", "Close 1 session(s)?"},
-		{"marks survive a refresh", is(alive("a"), alive("b"), dead("c")), []string{"V", "V"},
-			[][]session.Info{is(alive("new"), alive("a"), alive("b"), dead("c"))}, nil, "x", "Close 2 session(s) (2 running)?"},
-		{"mark of a closed session drops", is(dead("a"), alive("b"), dead("c")), []string{"V", "V"},
+			closeKeys, "Close 1 session(s)?"},
+		{"x on two marked", is(alive("a"), alive("b"), dead("c")), []string{"v", "v"}, nil, nil,
+			closeKeys, "Close 2 session(s) (2 running)?"},
+		{"x on the marked one, not the cursor", is(alive("a"), dead("b"), alive("c")), []string{"j", "v"}, nil, nil,
+			closeKeys, "Close 1 session(s)?"},
+		{"space again unmarks", is(dead("a"), alive("b")), []string{"v", "k", "v"}, nil, nil,
+			closeKeys, "Close 1 session(s) (1 running)?"},
+		{"esc clears marks", is(alive("a"), alive("b"), dead("c")), []string{"v", "v", "esc"}, nil, nil,
+			closeKeys, "Close 1 session(s)?"},
+		{"marks survive a refresh", is(alive("a"), alive("b"), dead("c")), []string{"v", "v"},
+			[][]session.Info{is(alive("new"), alive("a"), alive("b"), dead("c"))}, nil, closeKeys, "Close 2 session(s) (2 running)?"},
+		{"mark of a closed session drops", is(dead("a"), alive("b"), dead("c")), []string{"v", "v"},
 			[][]session.Info{is(alive("b"), dead("c")), is(dead("a"), alive("b"), dead("c"))}, nil,
-			"x", "Close 1 session(s) (1 running)?"},
-		{"mark of an ended session drops", is(alive("a"), dead("b"), dead("c")), []string{"V", "V"},
-			[][]session.Info{is(dead("a"), dead("b"), dead("c"))}, nil, "x", "Close 1 session(s)?"},
-		{"mark of a restarted session drops", is(dead("a"), alive("b")), []string{"V", "V"},
+			closeKeys, "Close 1 session(s) (1 running)?"},
+		{"mark of an ended session drops", is(alive("a"), dead("b"), dead("c")), []string{"v", "v"},
+			[][]session.Info{is(dead("a"), dead("b"), dead("c"))}, nil, closeKeys, "Close 1 session(s)?"},
+		{"mark of a restarted session drops", is(dead("a"), alive("b")), []string{"v", "v"},
 			[][]session.Info{is(session.Info{Name: "a", ItemKey: "a", Created: t0.Add(time.Minute)}, alive("b"))}, []string{"k"},
-			"x", "Close 1 session(s) (1 running)?"},
+			closeKeys, "Close 1 session(s) (1 running)?"},
 		{"X without marks interrupts the cursor row", is(alive("a"), alive("b")), nil, nil, nil,
-			"X", "Interrupt 1 running session(s)?"},
-		{"X on the marked ones", is(alive("a"), alive("b"), alive("c")), []string{"V", "V"}, nil, nil,
-			"X", "Interrupt 2 running session(s)?"},
+			interruptKeys, "Interrupt 1 running session(s)?"},
+		{"X on the marked ones", is(alive("a"), alive("b"), alive("c")), []string{"v", "v"}, nil, nil,
+			interruptKeys, "Interrupt 2 running session(s)?"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -412,7 +418,7 @@ func TestSessionsMarks(t *testing.T) {
 				m.onSessions(sessionsMsg{infos: p})
 			}
 			press(m, tt.after...)
-			press(m, tt.key)
+			press(m, tt.key...)
 			if m.mode != modeConfirm || m.confirm.prompt != tt.prompt {
 				t.Errorf("mode %d, prompt %q; want %q", m.mode, m.confirm.prompt, tt.prompt)
 			}
@@ -423,7 +429,7 @@ func TestSessionsMarks(t *testing.T) {
 // Marked sessions show the mark glyph on their row.
 func TestSessionsMarkShows(t *testing.T) {
 	m := sessModel(t, names("a", "b", "c")...)
-	press(m, "S", "j", "V")
+	press(m, "S", "j", "v")
 	for i, want := range []bool{false, true, false} {
 		if got := strings.Contains(sessionsRow(m, i), "▌"); got != want {
 			t.Errorf("row %d %q: marked %v, want %v", i, ansi.Strip(sessionsRow(m, i)), got, want)
@@ -487,7 +493,7 @@ func TestSessionsSearch(t *testing.T) {
 func TestSessionsSearchTargets(t *testing.T) {
 	m := sessModel(t, session.Info{Name: "fix-1", ItemKey: "fix-1"}, session.Info{Name: "rev-1", ItemKey: "rev-1", Dead: true},
 		session.Info{Name: "fix-2", ItemKey: "fix-2"})
-	press(m, "S", "V", "/", "r", "e", "v", "enter", "x")
+	press(m, "S", "v", "/", "r", "e", "v", "enter", " ", "s", "c")
 	if want := "Close 1 session(s)?"; m.confirm.prompt != want {
 		t.Errorf("prompt %q, want %q", m.confirm.prompt, want)
 	}
@@ -497,7 +503,7 @@ func TestListClose(t *testing.T) {
 	tests := []struct {
 		name   string
 		marked []string
-		keys   []string // after x
+		keys   []string // after closeKeys
 		prompt string   // "" = no prompt
 		notice string
 		cmd    bool // a kill command is returned
@@ -517,7 +523,7 @@ func TestListClose(t *testing.T) {
 			for _, id := range tt.marked {
 				m.marks[id] = true
 			}
-			cmd := press(m, "x")
+			cmd := press(m, " ", "s", "c")
 			if asked := m.mode == modeConfirm; asked != (tt.prompt != "") {
 				t.Fatalf("asked = %v, want %v", asked, tt.prompt != "")
 			}

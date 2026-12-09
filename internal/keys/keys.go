@@ -32,24 +32,24 @@ var Builtins = []Builtin{
 	{"prev_view", []string{"h", "<s-tab>", "<left>"}, "previous view"},
 	{"queue_view", []string{"Q"}, "queue view"},
 	{"sessions_view", []string{"S"}, "sessions view"},
-	{"mark", []string{"V"}, "mark"},
-	{"mark_all", []string{"<leader>ma"}, "mark all"},
-	{"toggle_unread", []string{"<leader>mu"}, "unread / read"},
+	{"mark", []string{"v"}, "mark"},
+	{"mark_all", []string{"V"}, "mark all"},
+	{"toggle_unread", []string{"u"}, "unread / read"},
 	{"clear", []string{"<esc>"}, "clear marks and search"},
 	{"search", []string{"/"}, "search"},
 	{"command_line", []string{":"}, "command line"},
 	{"edit_filter", []string{"F"}, "edit filter"},
 	{"jump", []string{"<cr>"}, "jump in"},
-	{"close_sessions", []string{"x"}, "close sessions"},
-	{"interrupt_sessions", []string{"X"}, "interrupt sessions"},
-	{"item_shell", []string{"<leader>t"}, "shell"},
+	{"close_sessions", []string{"<leader>sc"}, "close sessions"},
+	{"interrupt_sessions", []string{"<leader>si"}, "interrupt sessions"},
+	{"item_shell", []string{"<leader>is"}, "shell"},
 	{"jump_pair", []string{"gp"}, "jump to pair"},
 	{"resume_claude", []string{"gr"}, "resume Claude session"},
 	{"item_details", []string{"<leader>id"}, "details"},
 	{"item_history", []string{"<leader>ih"}, "history"},
 	{"item_note", []string{"<leader>in"}, "note"},
-	{"snooze", []string{"<leader>z"}, "snooze"},
-	{"next_asking", []string{"n"}, "next session asking"},
+	{"snooze", []string{"<leader>iz"}, "snooze"},
+	{"next_asking", []string{"<leader>sn"}, "next session asking"},
 	{"agent_view", []string{"A"}, "agent view"},
 	{"toggle_preview", []string{"P"}, "preview"},
 	{"open_url", []string{"o"}, "open in browser"},
@@ -220,7 +220,7 @@ func Build(user map[string]string, leader string, isAction func(string) bool) (*
 
 // dropShadowedDefaults removes the default bindings that collide with a user binding by prefix, so the user's keys
 // always fire: a default that starts with a user sequence ("gg" under a user "g") would make the user's wait for
-// the next key, and a default that a user sequence starts with ("<leader>t" under a user "<leader>tr") could never
+// the next key, and a default that a user sequence starts with ("<leader>is" under a user "<leader>isr") could never
 // fire anyway. The built-in stays on its other keys, if any.
 func (m *Map) dropShadowedDefaults() {
 	user := map[string]bool{}

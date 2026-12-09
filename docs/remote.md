@@ -63,7 +63,7 @@ leaves lanes and all its sessions running: the queue and `on_enter` actions carr
 again to resume the same UI. The forwarded socket is replaced on every connect, so a stale one from an ungraceful
 disconnect does not get in the way.
 
-Jumping into a session (`enter`, `t`, `n`) opens it in a popup, as plain lanes does inside tmux. `ctrl-b d` closes
+Jumping into a session (`enter`, `<leader>t`, `n`) opens it in a popup, as plain lanes does inside tmux. `ctrl-b d` closes
 only the popup and returns you to the lanes UI; the connection stays up. Detaching from the lanes UI itself
 disconnects.
 

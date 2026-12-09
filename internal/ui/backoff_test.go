@@ -21,6 +21,9 @@ func newBackoffModel(t *testing.T) *Model {
 		View:     []config.View{{Name: "v", Provider: "p", Filter: "true"}},
 	})
 	m.width, m.height = 100, 40
+	// Without tmux on PATH (as on the macOS CI runner) New leaves a "tmux not found" notice, which takes a footer
+	// line until the next key: drop it so layout tests see the same footer on every host.
+	m.notice = ""
 	return m
 }
 

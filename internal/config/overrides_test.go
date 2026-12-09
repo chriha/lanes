@@ -66,7 +66,8 @@ func TestConfigFilesArePrivate(t *testing.T) {
 	if err := (&Overrides{}).Save(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Load(); err != nil {
+	// the first run writes the default global config; it defines no view yet, so Load fails after writing it
+	if _, err := Load(); err != nil && !strings.Contains(err.Error(), "no [[view]] defined") {
 		t.Fatal(err)
 	}
 	if fi, err := os.Stat(filepath.Dir(Path())); err != nil || fi.Mode().Perm() != 0o700 {

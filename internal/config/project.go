@@ -18,13 +18,13 @@ func ProjectTemplate(forgeType, repo string) string {
 	b.WriteString(projectHead)
 	if forgeType == "" {
 		b.WriteString(`# The git origin could not be detected (not a git repository, or no "origin" remote), so this block is
-# commented out and the global "forge" provider stays in use. Uncomment it and set type and project:
+# commented out. Uncomment it and set type and project:
 # [provider.forge]
 # type = "github"
 # project = "owner/repo"
 `)
 	} else {
-		fmt.Fprintf(&b, `# Detected from the git origin. "forge" is the provider the default global views use, so this replaces it.
+		fmt.Fprintf(&b, `# Detected from the git origin. "forge" is the provider the default global views use (commented out there).
 # GitHub Enterprise hosts are detected as gitlab: set type = "github" for them.
 [provider.forge]
 type = %s

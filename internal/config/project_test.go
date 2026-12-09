@@ -72,7 +72,8 @@ func TestProjectTemplateOverlayKeepsGlobal(t *testing.T) {
 			if err := os.Chdir(proj); err != nil {
 				t.Fatal(err)
 			}
-			global, err := Load() // writes the default global config
+			writeGlobal(t, uncommentedDefault(t))
+			global, err := Load()
 			if err != nil {
 				t.Fatal(err)
 			}

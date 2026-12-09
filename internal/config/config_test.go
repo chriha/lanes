@@ -164,7 +164,7 @@ sort = "`+tt.sort+`"
 	}
 }
 
-func TestFirstRunDefaultUsesAutoForge(t *testing.T) {
+func TestFirstRunDefaultHasNoViews(t *testing.T) {
 	tmp := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(tmp, "cfg"))
 	t.Setenv("HOME", tmp)
@@ -173,12 +173,62 @@ func TestFirstRunDefaultUsesAutoForge(t *testing.T) {
 	if err := os.Chdir(tmp); err != nil {
 		t.Fatal(err)
 	}
+	_, err := Load()
+	if err == nil || !strings.Contains(err.Error(), "no [[view]] defined") || !strings.Contains(err.Error(), ProjectFile) {
+		t.Fatalf("err = %v, want no [[view]] defined with a hint", err)
+	}
+}
+
+// uncommentedDefault is the default config with its example provider and views uncommented (one "# " stripped).
+func uncommentedDefault(t *testing.T) string {
+	t.Helper()
+	start := strings.Index(Default, "# [provider.forge]")
+	end := strings.Index(Default, "# Keys run an action")
+	if start < 0 || end < start {
+		t.Fatal("default config lost its commented provider block")
+	}
+	var b strings.Builder
+	for _, l := range strings.Split(Default[start:end], "\n") {
+		if strings.HasPrefix(l, "# [") || strings.HasPrefix(l, "# name") || strings.HasPrefix(l, "# provider") ||
+			strings.HasPrefix(l, "# filter") || strings.HasPrefix(l, "# type") || strings.HasPrefix(l, "# # ") {
+			l = strings.TrimPrefix(l, "# ")
+		}
+		b.WriteString(l + "\n")
+	}
+	return Default[:start] + b.String() + Default[end:]
+}
+
+// writeGlobal writes text as the global config (Path() under the test's XDG_CONFIG_HOME).
+func writeGlobal(t *testing.T, text string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(Path()), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(Path(), []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Uncommenting the default's provider and views gives the auto forge and its three views.
+func TestDefaultUncommentedUsesAutoForge(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(tmp, "cfg"))
+	t.Setenv("HOME", tmp)
+	old, _ := os.Getwd()
+	defer os.Chdir(old)
+	if err := os.Chdir(tmp); err != nil {
+		t.Fatal(err)
+	}
+	writeGlobal(t, uncommentedDefault(t))
 	c, err := Load()
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := c.Provider["forge"].Type; got != "auto" {
 		t.Errorf("provider forge type = %q, want auto (providers: %v)", got, c.Provider)
+	}
+	if len(c.View) != 3 {
+		t.Errorf("%d views, want 3", len(c.View))
 	}
 	for _, v := range c.View {
 		if v.Provider != "forge" {

@@ -143,9 +143,11 @@ install shows nothing, and a failed fetch is retried at the next start. `:change
 2. Run `lanes`. The first time in a project it asks whether you trust it; type `yes` (see
    [Trusting a project](docs/configuration.md#trusting-a-project)).
 
-On first start `lanes` writes a default global config (see [Where things live](docs/configuration.md#where-things-live)) with three
-views — `review`, `mine`, `drafts` — and one `auto` provider named `forge`, which picks GitHub for a `github.com`
-`origin` and GitLab otherwise, and detects the repository from that remote.
+On first start `lanes` writes a default global config (see [Where things live](docs/configuration.md#where-things-live))
+and stops: it defines no provider or view yet. Its commented example has three views — `review`, `mine`, `drafts` —
+and one `auto` provider named `forge`, which picks GitHub for a `github.com` `origin` and GitLab otherwise, and
+detects the repository from that remote. Uncomment that block (the error names the file), or define providers and
+views in the project's `.lanes.toml`, and run `lanes` again.
 Press `?` at any time for the built-in help (scroll with `j`/`k`, close with `q`).
 
 **Scrollbars.** Every scrollable area shows a one-column scrollbar on its right edge while its content overflows: the

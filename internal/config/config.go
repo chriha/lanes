@@ -666,7 +666,7 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("%s: settings.stuck_after = %w", p, err)
 	}
 	if len(c.View) == 0 {
-		return nil, fmt.Errorf("%s: no [[view]] defined", p)
+		return nil, fmt.Errorf("%s: no [[view]] defined: uncomment the example provider and views in %s or add them to the project's %s", p, Path(), ProjectFile)
 	}
 	for _, v := range c.View {
 		p := label(p, from.view, v.Name)
@@ -838,29 +838,32 @@ poll_interval = "30s"
 # max_claude_sessions = 3  # live action sessions (waiting Claude sessions excluded) before starting more asks to confirm (0 = no limit)
 # stuck_after = "10m"      # flag a working Claude session as stuck after this long without a hook event ("0" = off)
 
+# No provider or view is active: uncomment the block below (or define providers and views in a project's
+# .lanes.toml, see "lanes init") — lanes needs at least one [[view]] to start.
+#
 # type "auto" picks github for a github.com origin and gitlab otherwise, per project
 # (GitHub Enterprise: set type = "github"). project is detected from the git remote of the
 # current directory when empty.
-[provider.forge]
-type = "auto"
-# project = "group/project"
+# [provider.forge]
+# type = "auto"
+# # project = "group/project"
 
 # Filter fields (gitlab, github): author, draft, approved, approved_by_me, open_threads,
 # open_thread_by_me, ci, conflicts, diverged, labels, reviewers, assignees, branch, target, ticket, me
-[[view]]
-name = "review"
-provider = "forge"
-filter = '!draft && !approved_by_me && !open_thread_by_me && author != me'
+# [[view]]
+# name = "review"
+# provider = "forge"
+# filter = '!draft && !approved_by_me && !open_thread_by_me && author != me'
 
-[[view]]
-name = "mine"
-provider = "forge"
-filter = 'author == me && !draft'
+# [[view]]
+# name = "mine"
+# provider = "forge"
+# filter = 'author == me && !draft'
 
-[[view]]
-name = "drafts"
-provider = "forge"
-filter = 'author == me && draft'
+# [[view]]
+# name = "drafts"
+# provider = "forge"
+# filter = 'author == me && draft'
 
 # Keys run an action on the marked items (or the item under the cursor).
 # Built-in keys win over the keymap.

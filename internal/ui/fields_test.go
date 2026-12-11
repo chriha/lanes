@@ -15,30 +15,45 @@ import (
 	"github.com/chriha/lanes/internal/session"
 )
 
-func TestPreviewShowsIdentifier(t *testing.T) {
+func TestPreviewHidesIdentifier(t *testing.T) {
 	tests := []struct {
-		key  string
-		val  any
-		want string
+		name   string
+		fields map[string]any
 	}{
-		{"iid", "7", "iid         7"},
-		{"number", 12, "number      12"},
-		{"key", "EQD-1010", "key         EQD-1010"},
+		{"iid", map[string]any{"iid": "7", "labels": []string{"bug"}, "kind": "pr"}},
+		{"number", map[string]any{"number": 12, "labels": []string{"bug"}, "kind": "pr"}},
+		{"key", map[string]any{"key": "EQD-1010", "labels": []string{"bug"}, "kind": "ticket"}},
+		{"no preferred field", map[string]any{"number": 12, "kind": "pr"}},
 	}
 	for _, tt := range tests {
-		t.Run(tt.key, func(t *testing.T) {
+		t.Run(tt.name, func(t *testing.T) {
 			m := newNotesModel(t)
-			// labels is a preferred field, so the preview lists only preferred ones
-			m.data["p"] = []item.Item{{ID: "a", Fields: map[string]any{tt.key: tt.val, "labels": []string{"bug"}, "kind": "pr"}}}
+			m.data["p"] = []item.Item{{ID: "a", Fields: tt.fields}}
 			m.rebuild()
 			got := ansi.Strip(m.preview())
-			if !strings.Contains(got, tt.want) {
-				t.Errorf("preview lacks %q:\n%s", tt.want, got)
+			for _, k := range []string{"iid ", "number ", "key "} {
+				if strings.Contains(got, k) {
+					t.Errorf("preview lists the identifier %q:\n%s", k, got)
+				}
 			}
-			if strings.Contains(got, "kind") {
+			if _, ok := tt.fields["labels"]; ok && strings.Contains(got, "kind") {
 				t.Errorf("preview lists a non-preferred field:\n%s", got)
 			}
 		})
+	}
+}
+
+func TestPreviewShowsApprovers(t *testing.T) {
+	m := newNotesModel(t)
+	// enough fields to fill the pane: approved_by must still make the cut
+	m.data["p"] = []item.Item{{ID: "a", Fields: map[string]any{
+		"iid": "7", "branch": "feat/x", "target": "main", "labels": []string{"bug"}, "reviewers": []string{"kim", "alex"},
+		"approved_by": []string{"kim", "alex"}, "assignees": []string{"me"}, "ci": "passed", "open_threads": 2,
+	}}}
+	m.rebuild()
+	got := ansi.Strip(m.preview())
+	if !strings.Contains(got, "approved_by kim, alex") {
+		t.Errorf("preview lacks the approvers:\n%s", got)
 	}
 }
 

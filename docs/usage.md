@@ -385,7 +385,8 @@ The top right of the screen summarizes live sessions (`◐ 2  ? 1  ● 1`) and w
 ## Preview pane and item history
 
 `P` toggles a pane under the list with the selected item's title, URL, author, your note, the provider's fields
-(the identifier — `iid`, `number` or `key` — then branch, labels, reviewers, CI, …), its sessions and its last run.
+(branch, labels, reviewers, the users who approved an MR/PR under `approved_by`, CI, …), its sessions and its last
+run. The identifier (`iid`, `number` or `key`) is left out: the first line already shows the item's id.
 An MR/PR in a [stack](#stacks) gets its `base`, `stack_pos`, `stack_size` and `stacked_by` lines after the target
 branch; items in no stack get none.
 Tickets also get `blocked_by`, `blocking` and `related` lines after labels and assignees, listing the open ids

@@ -19,7 +19,12 @@ const previewH = 9
 // tailH is the number of lines the lower half of an item's preview shows of its live session's output.
 const tailH = previewH / 2
 
-var preferred = []string{"iid", "number", "key", "branch", "target", "base", "stack_pos", "stack_size", "stacked_by", "ticket", "labels", "reviewers", "assignees", "blocked_by", "blocking", "related", "approved_by", "ci", "ci_jobs", "diverged", "open_threads"}
+// preferred are the fields the preview lists, in this order; approved_by follows reviewers so the approvers of an
+// MR/PR stay in view when the pane trims its field lines.
+var preferred = []string{"branch", "target", "base", "stack_pos", "stack_size", "stacked_by", "ticket", "labels", "reviewers", "approved_by", "assignees", "blocked_by", "blocking", "related", "ci", "ci_jobs", "diverged", "open_threads"}
+
+// idKeys are the identifier fields; the preview leaves them out, as its first line already shows the item's id.
+var idKeys = map[string]bool{"iid": true, "number": true, "key": true}
 
 func fmtVal(v any) string {
 	switch x := v.(type) {
@@ -99,7 +104,9 @@ func (m *Model) preview() string {
 		}
 		if len(keys) == 0 {
 			for k := range cur.Fields {
-				keys = append(keys, k)
+				if !idKeys[k] {
+					keys = append(keys, k)
+				}
 			}
 			sort.Strings(keys)
 		}

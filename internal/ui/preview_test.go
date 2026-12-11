@@ -80,8 +80,8 @@ func TestPreviewKeepsCIJobsInCrowdedPane(t *testing.T) {
 		want     string // the ci_jobs line, "" when it must be absent
 		wantGone string // a field line trimmed to make room, "" for none
 	}{
-		{"fields fill the pane", "", []string{"✗ lint"}, "ci_jobs     ✗ lint", "assignees"},
-		{"note and fields fill the pane", "one\ntwo\nthree", []any{"✗ lint"}, "ci_jobs     ✗ lint", "target"},
+		{"fields fill the pane", "", []string{"✗ lint"}, "ci_jobs     ✗ lint", "open_threads"},
+		{"note and fields fill the pane", "one\ntwo\nthree", []any{"✗ lint"}, "ci_jobs     ✗ lint", "labels"},
 		{"empty jobs", "one\ntwo\nthree", []string{}, "", ""},
 		{"unset jobs", "", nil, "", ""},
 	}

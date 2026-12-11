@@ -516,7 +516,7 @@ func TestAgentViewStopsSampling(t *testing.T) {
 	}
 }
 
-// A session that ended while lanes ran (recordEnd) keeps its transcript, so A still opens its frozen view.
+// A session that ended while lanes ran (recordEvent) keeps its transcript, so A still opens its frozen view.
 func TestAgentKeyAfterSessionEnded(t *testing.T) {
 	m := agentModel(t, working("fix~1"))
 	withTranscript(t, "fix~1")

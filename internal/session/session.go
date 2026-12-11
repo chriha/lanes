@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -45,9 +46,14 @@ func Name(action, itemID string) string { return action + "~" + Key(itemID) }
 
 type Manager struct {
 	conf string
-	// run executes tmux with args and returns stdout; on failure the returned bytes are tmux's stderr.
-	// Tests replace it so no real tmux server is contacted.
-	run func(args ...string) ([]byte, error)
+	mu   sync.Mutex
+	bin  string // the server's own tmux executable after a tmux upgrade (see server.go); "" runs the installed tmux
+	// runTmux executes tmux with args and returns stdout; on failure the returned bytes are tmux's stderr.
+	// installed returns the output of the installed tmux's -V; serverExe the running server's executable (see
+	// findServerExe). Tests replace all three so no real tmux server is contacted.
+	runTmux   func(args ...string) ([]byte, error)
+	installed func() ([]byte, error)
+	serverExe func() string
 	// ps lists every process as "pid ppid pgid" lines; signal sends sig to the process group pgid.
 	// Tests replace both so no real process is looked up or signalled.
 	ps     func() ([]byte, error)
@@ -75,19 +81,24 @@ func NewManager() (*Manager, error) {
 			return syscall.Kill(-pgid, sig)
 		},
 	}
-	m.run = func(args ...string) ([]byte, error) {
-		out, err := m.tmux(args...).Output()
-		var ee *exec.ExitError
-		if errors.As(err, &ee) {
-			return ee.Stderr, err
-		}
-		return out, err
-	}
+	m.runTmux = func(args ...string) ([]byte, error) { return output(m.tmux(args...)) }
+	m.installed = func() ([]byte, error) { return output(exec.Command("tmux", "-V")) }
+	m.serverExe = m.findServerExe
 	return m, nil
 }
 
+// output runs cmd and returns stdout, or stderr when it fails.
+func output(cmd *exec.Cmd) ([]byte, error) {
+	out, err := cmd.Output()
+	var ee *exec.ExitError
+	if errors.As(err, &ee) {
+		return ee.Stderr, err
+	}
+	return out, err
+}
+
 func (m *Manager) tmux(args ...string) *exec.Cmd {
-	return exec.Command("tmux", append([]string{"-L", app.Socket(), "-f", m.conf}, args...)...)
+	return exec.Command(m.binary(), append([]string{"-L", app.Socket(), "-f", m.conf}, args...)...)
 }
 
 // List returns the sessions, newest first. No tmux server running means no sessions; any other failure of
@@ -353,25 +364,6 @@ func (m *Manager) Prune(failedOnly bool) (int, error) {
 	return n, first
 }
 
-// VersionMismatch compares the installed tmux (the client lanes runs) with the version of the running lanes
-// tmux server. After a tmux upgrade the server started by the old binary keeps running, and attaching to it
-// with the new client fails at once (tmux 3.5a server, 3.8 client: "open terminal failed: not a terminal")
-// while the other commands still work. No server running is no mismatch; tmux's "protocol version mismatch"
-// error is one, with the server version unknown.
-func (m *Manager) VersionMismatch() (client, server string, mismatch bool, err error) {
-	out, err := m.run("-V")
-	if err != nil {
-		return "", "", false, fmt.Errorf("tmux -V: %s", strings.TrimSpace(string(out)))
-	}
-	client = strings.TrimPrefix(strings.TrimSpace(string(out)), "tmux ")
-	out, err = m.run("display-message", "-p", "#{version}")
-	if err != nil {
-		return client, "", strings.Contains(string(out), "protocol version mismatch"), nil
-	}
-	server = strings.TrimSpace(string(out))
-	return client, server, client != server, nil
-}
-
 // RestartServer kills the lanes tmux server, and with it every session, and forgets the sessions' hook
 // state. The next Start starts a new server with the installed tmux. No server running is the wanted state
 // already, not an error.
@@ -383,6 +375,7 @@ func (m *Manager) RestartServer() error {
 	if out, err := m.run("kill-server"); err != nil && !noServer(out) {
 		return fmt.Errorf("tmux: %s", strings.TrimSpace(string(out)))
 	}
+	m.setBinary("") // the next server runs the installed tmux
 	var errs []error
 	for _, s := range infos {
 		if err := os.Remove(statePath(s.Name)); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -405,7 +398,7 @@ func noServer(out []byte) bool {
 // otherwise a plain attach (the caller suspends the TUI around it). The UI session of `lanes connect` counts as
 // inside tmux, so detaching from the session closes only the popup instead of the only client (and the ssh).
 func (m *Manager) JumpCmd(name string) (cmd *exec.Cmd, popup bool) {
-	attach := fmt.Sprintf("env -u TMUX tmux -L %s -f %s attach -t %s", app.Socket(), shq(m.conf), shq("="+name))
+	attach := fmt.Sprintf("env -u TMUX %s -L %s -f %s attach -t %s", shq(m.binary()), app.Socket(), shq(m.conf), shq("="+name))
 	if os.Getenv("TMUX") != "" {
 		return exec.Command("tmux", "display-popup", "-E", "-w", "92%", "-h", "92%", attach), true
 	}

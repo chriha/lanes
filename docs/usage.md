@@ -270,22 +270,29 @@ r = "review"                 # an action
 ### Jumping in after a tmux upgrade
 
 Sessions run on lanes' own tmux server (`tmux -L lanes-<project>`), started by the tmux that was installed back
-then. After a tmux upgrade the new `tmux` client may fail to attach to that older server (`open terminal failed:
-not a terminal`): the session flashes up and you are back in lanes. So before every jump (`enter`, `<leader>sn`, the
-sessions view, an action with `jump = true`) lanes compares the installed `tmux -V` with the version of the
-running server. On a mismatch it asks first:
+then. After a tmux upgrade the new `tmux` may not reach that older server (`protocol version mismatch`) or not
+attach to it (`open terminal failed: not a terminal`). So lanes talks to a server of another version with the
+**server's own tmux**: before every jump (`enter`, `<leader>sn`, the sessions view, an action with `jump = true`)
+it compares the installed `tmux -V` with the running server and, when they differ, finds the server's executable
+(through `lsof` on macOS, `/proc/<pid>/exe` on Linux) and uses it for the attach and every other command on that
+server. The sessions survive the upgrade; the next server, once this one is gone, runs the installed tmux.
+
+Only when the server's executable is gone too (Homebrew deletes old versions on `brew cleanup`, which `brew
+upgrade` runs) does lanes ask:
 
 ```
-lanes tmux server runs 3.5a, installed tmux is 3.8: restart it, closing 2 session(s): review~_1948, shell~_1951?
+lanes tmux server runs 3.5a, which is no longer installed (installed: 3.8): restart it, closing 2 session(s): review~_1948, shell~_1951?
 ```
 
 `y` / `enter` kills the server and with it **every** session of the project (running commands stop, their output
-is gone; history records them as `killed`), then re-polls; jump in again afterwards, now on a server of the new
-version. Any other key cancels and changes nothing. If the version check itself fails, lanes warns in the footer
-and attaches anyway; an attach that fails shows its error in the footer, a normal detach does not.
+is gone; history records them as `killed`, and `gr` resumes their Claude conversations), then re-polls; jump in
+again afterwards, now on a server of the new version. Any other key cancels and changes nothing. If the version
+check itself fails, lanes warns in the footer and attaches anyway; an attach that fails shows its error in the
+footer, a normal detach does not.
 
-To restart the server by hand instead (same effect, e.g. while lanes is not running):
-`tmux -L lanes-<project> kill-server`.
+To keep the old executable around until you are done with the sessions, keep Homebrew from cleaning it up:
+`HOMEBREW_NO_INSTALL_CLEANUP=1 brew upgrade tmux`. To restart the server by hand instead (same effect, e.g. while
+lanes is not running): `tmux -L lanes-<project> kill-server`.
 
 ## Searching
 

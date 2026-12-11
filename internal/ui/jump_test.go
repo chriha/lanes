@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -21,15 +22,16 @@ func fakeTmux(t *testing.T) string {
 }
 
 // versionAnswers is the start of a fake tmux script: it answers the client (tmux -V) and server
-// (display-message -p #{version}) version queries without logging them. A server of "mismatch" fails the
-// server query with tmux's protocol error.
+// (display-message -p #{version}) version queries without logging them, and the server pid query with nothing.
+// A server of "mismatch" fails the server query with tmux's protocol error.
 func versionAnswers(client, server string) string {
 	srv := "echo " + shq(server) + "; exit 0"
 	if server == "mismatch" {
 		srv = "echo 'protocol version mismatch (client 9, server 8)' >&2; exit 1"
 	}
 	return "#!/bin/sh\ncase \"$*\" in\n" +
-		"*' -V') echo " + shq("tmux "+client) + "; exit 0;;\n" +
+		"-V|*' -V') echo " + shq("tmux "+client) + "; exit 0;;\n" +
+		"*'display-message -p #{pid}') exit 0;;\n" +
 		"*'display-message -p #{version}') " + srv + ";;\n" +
 		"esac\n"
 }
@@ -44,6 +46,10 @@ func fakeTmuxVersions(t *testing.T, client, server string) string {
 		"case \"$*\" in *' list-panes '*) cat " + shq(filepath.Join(dir, "panes")) + "; exit 0;; esac\n" +
 		"echo \"$*\" >> " + shq(log) + "\n"
 	if err := os.WriteFile(filepath.Join(dir, "tmux"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// lsof finds no server, so the server's own tmux is never found and the real system is never looked at
+	if err := os.WriteFile(filepath.Join(dir, "lsof"), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
@@ -339,5 +345,43 @@ func TestJumpVersionMismatch(t *testing.T) {
 				t.Errorf("tmux calls:\n%s\nwant none containing %q", raw, tt.notWant)
 			}
 		})
+	}
+}
+
+// After a tmux upgrade whose old server binary is still on disk, a jump attaches with that binary: no prompt, no
+// restart, the sessions survive.
+func TestJumpWithServerTmux(t *testing.T) {
+	if runtime.GOOS == "linux" {
+		t.Skip("Linux finds the server's tmux through /proc, not lsof")
+	}
+	m, _ := busyModel(t)
+	log := fakeTmuxVersions(t, "3.8", "3.5a")
+	dir := filepath.Dir(log)
+	old := filepath.Join(t.TempDir(), "tmux")
+	oldScript := "#!/bin/sh\ncase \"$*\" in *'display-message -p #{version}') echo 3.5a; exit 0;; esac\necho \"old $*\" >> " + shq(log) + "\n"
+	lsof := "#!/bin/sh\ncase \"$*\" in -t*) echo 42;; *) printf 'p42\\nftxt\\nn%s\\n' " + shq(old) + ";; esac\n"
+	for path, body := range map[string]string{old: oldScript, filepath.Join(dir, "lsof"): lsof} {
+		if err := os.WriteFile(path, []byte(body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mgr, err := session.NewManager()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.sess = mgr
+	m.sessions = []session.Info{{Name: "review~1", Action: "review", ItemKey: "1"}}
+	m.sessByItem["1"] = m.sessions
+	settle(m, m.jump(m.items()[m.cursor]))
+
+	if m.mode == modeConfirm {
+		t.Fatalf("asked %q, want no prompt", m.confirm.prompt)
+	}
+	raw, _ := os.ReadFile(log)
+	if want := "env -u TMUX " + shq(old); !strings.Contains(string(raw), want) {
+		t.Errorf("tmux calls:\n%s\nwant an attach through %q", raw, want)
+	}
+	if strings.Contains(string(raw), "kill-server") {
+		t.Errorf("tmux calls:\n%s\nwant no kill-server", raw)
 	}
 }

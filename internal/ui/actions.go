@@ -201,10 +201,6 @@ func eventWriter(s session.Info, event string, exit int) func() {
 // seconds rounds d to whole seconds.
 func seconds(d time.Duration) int64 { return int64(d.Round(time.Second) / time.Second) }
 
-// recordEnd records the end of session s. Its Claude session ids stay (the agent view needs the transcript of a
-// finished session); Manager.Kill and Start drop them.
-func recordEnd(s session.Info, event string, exit int) { recordEvent(s, event, exit) }
-
 func (m *Model) sessionsOf(it item.Item) []session.Info { return m.sessByItem[session.Key(it.ID)] }
 
 // targets are the marked items of the current view, or the item under the cursor.
@@ -907,27 +903,29 @@ func (m *Model) jump(it item.Item) tea.Cmd {
 // jumpChecked carries the tmux version check that runs before attaching to the session called name.
 type jumpChecked struct {
 	name, client, server string
-	mismatch             bool
+	stuck                bool
 	err                  error
 }
 
-// jumpTo attaches to the session called name; sessions are re-polled on return. It first compares the
-// installed tmux with the running lanes server: after a tmux upgrade the old server rejects the attach.
+// jumpTo attaches to the session called name; sessions are re-polled on return. It first matches the tmux lanes
+// runs to the running lanes server: after a tmux upgrade the installed tmux may not attach to the old server, so
+// lanes attaches with the server's own executable.
 func (m *Model) jumpTo(name string) tea.Cmd {
 	mgr := m.sess
 	return func() tea.Msg {
-		client, server, mismatch, err := mgr.VersionMismatch()
-		return jumpChecked{name, client, server, mismatch, err}
+		client, server, stuck, err := mgr.MatchServer()
+		return jumpChecked{name, client, server, stuck, err}
 	}
 }
 
-// onJumpChecked attaches when the versions match, and on a mismatch asks before restarting the lanes tmux
-// server, naming the sessions the restart closes. A failed check does not stop the attach.
+// onJumpChecked attaches, unless the server runs a tmux version that is no longer installed: then it asks
+// before restarting the lanes tmux server, naming the sessions the restart closes. A failed check does not stop
+// the attach.
 func (m *Model) onJumpChecked(msg jumpChecked) tea.Cmd {
 	if msg.err != nil {
 		m.say(lvWarn, "tmux version check: "+msg.err.Error())
 	}
-	if !msg.mismatch {
+	if !msg.stuck {
 		return m.attach(msg.name)
 	}
 	server := msg.server
@@ -944,21 +942,26 @@ func (m *Model) onJumpChecked(msg jumpChecked) tea.Cmd {
 		lost = fmt.Sprintf("%d session(s): %s", len(names), strings.Join(names, ", "))
 	}
 	mgr := m.sess
-	m.ask(fmt.Sprintf("lanes tmux server runs %s, installed tmux is %s: restart it, closing %s?", server, msg.client, lost),
+	m.ask(fmt.Sprintf("lanes tmux server runs %s, which is no longer installed (installed: %s): restart it, closing %s?", server, msg.client, lost),
 		func() tea.Cmd {
 			return func() tea.Msg {
 				// the sessions now, not when asked: some may have started or ended while the prompt was open
 				now, err := mgr.List()
+				// the restart forgets the Claude session ids the events carry (gr resumes from them): take them first
+				var records []func()
+				for _, s := range now {
+					if !s.Dead {
+						records = append(records, eventWriter(s, "killed", 0))
+					}
+				}
 				if err == nil {
 					err = mgr.RestartServer()
 				}
 				if err != nil {
 					return doneMsg{notice: "restart tmux server: " + err.Error(), level: lvErr}
 				}
-				for _, s := range now {
-					if !s.Dead {
-						recordEnd(s, "killed", 0)
-					}
+				for _, record := range records {
+					record()
 				}
 				return doneMsg{notice: fmt.Sprintf("restarted the tmux server, closed %d session(s)", len(now))}
 			}

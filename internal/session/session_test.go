@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,12 +20,15 @@ import (
 
 // fakeRun returns a Manager whose tmux calls are answered by fn and recorded in *calls.
 func fakeRun(calls *[][]string, fn func(args []string) ([]byte, error)) *Manager {
-	return &Manager{conf: "/conf", run: func(args ...string) ([]byte, error) {
-		if calls != nil {
-			*calls = append(*calls, args)
-		}
-		return fn(args)
-	}}
+	return &Manager{conf: "/conf",
+		runTmux: func(args ...string) ([]byte, error) {
+			if calls != nil {
+				*calls = append(*calls, args)
+			}
+			return fn(args)
+		},
+		installed: func() ([]byte, error) { return fn([]string{"-V"}) },
+	}
 }
 
 func stateEnv(t *testing.T) {
@@ -138,7 +142,7 @@ func TestJumpCmd(t *testing.T) {
 		inAttach string   // substring of the last arg, popup only
 	}{
 		{"outside tmux", "", false, []string{"tmux", "-L", app.Socket(), "-f", "/my conf", "attach", "-t", "=fix~1"}, ""},
-		{"inside tmux", "/tmp/tmux-1/default,1,0", true, []string{"tmux", "display-popup", "-E"}, "env -u TMUX tmux -L " + app.Socket() + " -f '/my conf' attach -t '=fix~1'"},
+		{"inside tmux", "/tmp/tmux-1/default,1,0", true, []string{"tmux", "display-popup", "-E"}, "env -u TMUX 'tmux' -L " + app.Socket() + " -f '/my conf' attach -t '=fix~1'"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -602,41 +606,113 @@ func TestPrune(t *testing.T) {
 	}
 }
 
-func TestVersionMismatch(t *testing.T) {
+func TestMatchServer(t *testing.T) {
+	mismatch := errors.New("exit status 1")
 	tests := []struct {
-		name         string
-		clientOut    string
-		clientErr    error
-		serverOut    string
-		serverErr    error
-		wantClient   string
-		wantServer   string
-		wantMismatch bool
-		wantErr      bool
+		name       string
+		clientOut  string
+		clientErr  error
+		serverOut  string
+		serverErr  error
+		exe        string // the server's executable serverExe finds, "" none
+		pinnedOut  string // the server's version through exe
+		wantServer string
+		wantStuck  bool
+		wantBin    string
+		wantErr    bool
 	}{
-		{"equal", "tmux 3.8\n", nil, "3.8\n", nil, "3.8", "3.8", false, false},
-		{"differing", "tmux 3.8\n", nil, "3.5a\n", nil, "3.8", "3.5a", true, false},
-		{"no server running", "tmux 3.8\n", nil, "no server running on /tmp/tmux-501/lanes\n", errors.New("exit status 1"), "3.8", "", false, false},
-		{"protocol version mismatch", "tmux 3.8\n", nil, "protocol version mismatch (client 8, server 7)\n", errors.New("exit status 1"), "3.8", "", true, false},
-		{"client version fails", "", errors.New("exec: tmux not found"), "", nil, "", "", false, true},
+		{name: "equal", clientOut: "tmux 3.8\n", serverOut: "3.8\n", wantServer: "3.8", wantBin: "tmux"},
+		{name: "differing uses the server's executable", clientOut: "tmux 3.8\n", serverOut: "3.5a\n",
+			exe: "/old/tmux", wantServer: "3.5a", wantBin: "/old/tmux"},
+		{name: "differing without the server's executable is stuck", clientOut: "tmux 3.8\n", serverOut: "3.5a\n",
+			wantServer: "3.5a", wantStuck: true, wantBin: "tmux"},
+		{name: "no server running", clientOut: "tmux 3.8\n", serverOut: "no server running on /tmp/tmux-501/lanes\n",
+			serverErr: mismatch, wantBin: "tmux"},
+		{name: "protocol mismatch uses the server's executable", clientOut: "tmux 3.8\n",
+			serverOut: "protocol version mismatch (client 8, server 7)\n", serverErr: mismatch,
+			exe: "/old/tmux", pinnedOut: "3.0\n", wantServer: "3.0", wantBin: "/old/tmux"},
+		{name: "protocol mismatch without the server's executable is stuck", clientOut: "tmux 3.8\n",
+			serverOut: "protocol version mismatch (client 8, server 7)\n", serverErr: mismatch, wantStuck: true, wantBin: "tmux"},
+		{name: "client version fails", clientErr: errors.New("exec: tmux not found"), wantBin: "tmux", wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			var calls [][]string
-			m := fakeRun(&calls, func(args []string) ([]byte, error) {
-				switch {
-				case slices.Equal(args, []string{"-V"}):
-					return []byte(tt.clientOut), tt.clientErr
-				case slices.Equal(args, []string{"display-message", "-p", "#{version}"}):
-					return []byte(tt.serverOut), tt.serverErr
+			m := fakeRun(nil, nil)
+			m.installed = func() ([]byte, error) { return []byte(tt.clientOut), tt.clientErr }
+			m.serverExe = func() string { return tt.exe }
+			m.runTmux = func(args ...string) ([]byte, error) {
+				if !slices.Equal(args, []string{"display-message", "-p", "#{version}"}) {
+					t.Fatalf("unexpected tmux call %q", args)
 				}
-				t.Fatalf("unexpected tmux call %q", args)
+				if m.binary() != "tmux" {
+					return []byte(tt.pinnedOut), nil
+				}
+				return []byte(tt.serverOut), tt.serverErr
+			}
+			_, server, stuck, err := m.MatchServer()
+			if server != tt.wantServer || stuck != tt.wantStuck || (err != nil) != tt.wantErr {
+				t.Errorf("MatchServer = %q, %v, %v; want %q, %v, error %v", server, stuck, err, tt.wantServer, tt.wantStuck, tt.wantErr)
+			}
+			if got := m.binary(); got != tt.wantBin {
+				t.Errorf("binary = %q, want %q", got, tt.wantBin)
+			}
+		})
+	}
+}
+
+func TestRunFallsBack(t *testing.T) {
+	tests := []struct {
+		name    string
+		pinned  string
+		out     string
+		err     error
+		wantBin string
+		retried bool
+	}{
+		{name: "no server goes back to the installed tmux", pinned: "/old/tmux", out: "no server running on /tmp/x",
+			err: errors.New("exit status 1"), wantBin: "tmux"},
+		{name: "removed executable goes back to the installed tmux", pinned: "/old/tmux", err: fs.ErrNotExist,
+			wantBin: "tmux", retried: true},
+		{name: "other failure keeps the pin", pinned: "/old/tmux", out: "can't find session", err: errors.New("exit status 1"),
+			wantBin: "/old/tmux"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			calls := 0
+			m := fakeRun(nil, nil)
+			m.bin = tt.pinned
+			m.runTmux = func(args ...string) ([]byte, error) {
+				calls++
+				if calls == 1 {
+					return []byte(tt.out), tt.err
+				}
 				return nil, nil
-			})
-			client, server, mismatch, err := m.VersionMismatch()
-			if client != tt.wantClient || server != tt.wantServer || mismatch != tt.wantMismatch || (err != nil) != tt.wantErr {
-				t.Errorf("VersionMismatch = %q, %q, %v, %v; want %q, %q, %v, error %v",
-					client, server, mismatch, err, tt.wantClient, tt.wantServer, tt.wantMismatch, tt.wantErr)
+			}
+			_, _ = m.run("list-sessions")
+			if got := m.binary(); got != tt.wantBin {
+				t.Errorf("binary = %q, want %q", got, tt.wantBin)
+			}
+			if (calls == 2) != tt.retried {
+				t.Errorf("tmux ran %d times, want retried %v", calls, tt.retried)
+			}
+		})
+	}
+}
+
+func TestTxtPath(t *testing.T) {
+	exe := filepath.Join(t.TempDir(), "tmux")
+	if err := os.WriteFile(exe, nil, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct{ name, out, want string }{
+		{"first name line", "p42\nftxt\nn" + exe + "\nftxt\nn/usr/lib/dyld\n", exe},
+		{"deleted executable", "p42\nftxt\nn/gone/tmux\n", ""},
+		{"no name", "p42\n", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := txtPath(tt.out); got != tt.want {
+				t.Errorf("txtPath = %q, want %q", got, tt.want)
 			}
 		})
 	}

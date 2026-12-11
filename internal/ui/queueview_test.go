@@ -144,6 +144,11 @@ func TestQueueView(t *testing.T) {
 		{name: "close drops the entry under the cursor and leaves sessions alone",
 			steps: []autoStep{full("1"), full("1", "2", "3", "4"), pressKeys("Q", "j", " ", "s", "c"), queueIs("2", "4"), cursorOn("4"),
 				footerHas("dropped 1 from the queue", true)}},
+		{name: "x drops the entry under the cursor",
+			steps: []autoStep{full("1"), full("1", "2", "3", "4"), pressKeys("Q", "j", "x"), queueIs("2", "4"),
+				footerHas("dropped 1 from the queue", true)}},
+		{name: "x drops every marked entry",
+			steps: []autoStep{full("1"), full("1", "2", "3", "4"), pressKeys("Q", "v", "j", "j", "v", "x"), queueIs("3")}},
 		{name: "close drops every marked entry",
 			steps: []autoStep{full("1"), full("1", "2", "3", "4"), pressKeys("Q", "v", "j", "j", "v", " ", "s", "c"), queueIs("3")}},
 		{name: "a dropped entry is not started when room frees up",
@@ -429,16 +434,16 @@ func TestDropQueuedEverywhere(t *testing.T) {
 	}
 }
 
-// The queue tab's footer names the queue keys: s start now, <leader>sc drop; the help has a row for each of Q, s and
+// The queue tab's footer names the queue keys: s start now, x drop; the help has a row for each of Q, s, x and
 // <leader>sc.
 func TestQueueKeyHints(t *testing.T) {
 	m, _ := queueModel(t)
 	now := clock()
-	for _, step := range []autoStep{pressKeys("Q"), footerHas("s start now", true), footerHas("<leader>sc drop", true), footerHas("<leader>sc close", false)} {
+	for _, step := range []autoStep{pressKeys("Q"), footerHas("s start now", true), footerHas("x drop", true), footerHas("<leader>sc close", false)} {
 		step(t, m, &now)
 	}
 	help := strings.Join(strings.Fields(ansi.Strip(strings.Join(m.helpLines(), "\n"))), " ")
-	for _, want := range []string{"queue tab: starts waiting for a free session", "in the queue tab: start the entry", "also drops their queued starts", "In the queue tab: drop the entry only"} {
+	for _, want := range []string{"queue tab: starts waiting for a free session", "in the queue tab: start the entry", "in the queue tab: drop the entry", "also drops their queued starts", "In the queue tab: drop the entry only"} {
 		if !strings.Contains(help, want) {
 			t.Errorf("help lacks %q", want)
 		}

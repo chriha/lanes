@@ -1203,8 +1203,14 @@ func (m *Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if s == "ctrl+c" {
 		return m, tea.Quit
 	}
-	if len(m.pending) == 0 && s == "s" && m.onQueue() { // in the queue view s starts entries now, over any binding of s
-		return m, m.runQueued()
+	if len(m.pending) == 0 && m.onQueue() { // in the queue view s starts entries now and x drops them, over any binding
+		switch s {
+		case "s":
+			return m, m.runQueued()
+		case "x":
+			m.dropQueued()
+			return m, nil
+		}
 	}
 	seq := append(slices.Clone(m.pending), s)
 	b, more := m.keymap().Lookup(seq)
@@ -1897,7 +1903,7 @@ func (m *Model) footerLines() []string {
 	}
 	hint := m.hint("down", "move", "next_view", "view", "mark", "mark", "jump", "jump", "close_sessions", "close", "toggle_details", "details", "help", "help")
 	if m.onQueue() {
-		hint = m.hint("down", "move", "mark", "mark", "", "s start now", "close_sessions", "drop", "help", "help")
+		hint = m.hint("down", "move", "mark", "mark", "", "s start now", "", "x drop", "help", "help")
 	}
 	if m.onSessionsTab() {
 		hint = m.hint("down", "move", "next_view", "view", "mark", "mark", "search", "search", "jump", "jump", "agent_view", "agents", "close_sessions", "close", "interrupt_sessions", "interrupt", "help", "help")
@@ -2065,6 +2071,7 @@ func (m *Model) helpLines() []string {
 		{key: "1-9", text: "jump to a configured view (queue_view / sessions_view reach the queue and sessions tabs)"},
 		{cmds: []string{"queue_view"}, text: "queue tab: starts waiting for a free session"},
 		{key: "s", text: "in the queue tab: start the entry (marked ones) now, past the limit"},
+		{key: "x", text: "in the queue tab: drop the entry (marked ones) without starting it"},
 		{cmds: []string{"mark"}, text: "mark item (and move down)"},
 		{cmds: []string{"mark_all"}, text: "mark / unmark all"},
 		{cmds: []string{"clear"}, text: "clear marks and filter"},

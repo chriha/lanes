@@ -158,7 +158,7 @@ footer `queued N`. The multi-item prompt (and `confirm = "single"`) still asks f
 - **Once per item.** An item waits in the queue at most once; starting it again says `already queued` and does
   nothing.
 - **Queue view.** `Q` opens the [queue view](#running-on-arrival-on_enter): `s` starts the entry under the cursor
-  (or the marked ones) now, past the limit; `<leader>sc` drops it without starting anything. In every other view `<leader>sc` drops
+  (or the marked ones) now, past the limit; `x` (or `<leader>sc`) drops it without starting anything. In every other view `<leader>sc` drops
   the queued starts of the marked or cursor items too: with only queued starts it drops them at once, with
   sessions as well one prompt (`Close 2 session(s) and drop 1 from the queue?`) covers both.
 - **Memory only.** The queue is lost on quit; start the action again after a restart.
@@ -253,10 +253,11 @@ when = '"auto-review" in labels'   # optional gate: only items with this label a
   The built-in tabs (`queue`, then `sessions`) are set apart from the views as a group by one `¦`, none between them. `Q` jumps to it from anywhere (`1`-`9` address the configured views only). The tab is muted, and shows a count only while entries wait; it is always there, and an empty queue shows an empty-state line.
   Navigation, marks, search, `o`, `y`, `Y`, `enter` and `P` work as in other views. `s` starts the entry under the
   cursor (or the marked ones) now, past the limit, without asking or jumping, and takes it off the queue; an
-  entry whose item is busy, already runs the action or no longer matches its `when` is reported and dropped. In
-  this view `s` wins over an action bound to `s`. `<leader>sc` drops the entry under the cursor (or the marked ones) from
+  entry whose item is busy, already runs the action or no longer matches its `when` is reported and dropped. `x`
+  (or `<leader>sc`) drops the entry under the cursor (or the marked ones) from
   the queue, without asking and without touching any session; a dropped `on_enter` item stays handled and is not
-  queued again. (In the other views `<leader>sc` also drops queued starts, see above.) Action keys and `:run` do nothing there. The list follows the queue live. It is built in: not in
+  queued again. In this view `s` and `x` win over actions bound to them. (In the other views `<leader>sc` also drops
+  queued starts, see above.) Action keys and `:run` do nothing there. The list follows the queue live. It is built in: not in
   the config, and `:newview` / `:delview` do not touch it.
 - **Failures are not retried.** An auto-start that fails, or whose command exits non-zero, is recorded in the item
   history like any run; later fetches do not start it again. Run it by hand to retry.

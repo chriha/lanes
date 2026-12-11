@@ -324,7 +324,7 @@ func identifierKey(data map[string]any) string {
 
 func (m *Model) runAction(name string, act config.Action) tea.Cmd {
 	if m.onQueue() {
-		m.say(lvWarn, "the queue view runs no actions: switch to a view, start entries now with r or drop them with x")
+		m.say(lvWarn, "the queue view runs no actions: switch to a view, start entries now with s or drop them with x")
 		return nil
 	}
 	return m.runActionOn(name, act, m.targets())
@@ -885,7 +885,7 @@ type interruptedMsg struct {
 // user shell, not a Claude session, so max_claude_sessions never queues it (a queued start would not jump).
 func (m *Model) shell(it item.Item) tea.Cmd {
 	if m.onQueue() {
-		m.say(lvWarn, "the queue view runs no actions: switch to a view, start entries now with r or drop them with x")
+		m.say(lvWarn, "the queue view runs no actions: switch to a view, start entries now with s or drop them with x")
 		return nil
 	}
 	marks := m.marks

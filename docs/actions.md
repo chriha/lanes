@@ -251,7 +251,7 @@ when = '"auto-review" in labels'   # optional gate: only items with this label a
 - **Queue view.** The tab before the sessions tab, `queue`, lists the queue: one row per entry, oldest first, `on_enter` starts and
   [starts you queued by hand](#running-on-many-items) alike, each the normal item row with `queued <action>`.
   The built-in tabs (`queue`, then `sessions`) are set apart from the views as a group by one `¦`, none between them. `Q` jumps to it from anywhere (`1`-`9` address the configured views only). The tab is muted, and shows a count only while entries wait; it is always there, and an empty queue shows an empty-state line.
-  Navigation, marks, search, `o`, `y`, `Y`, `enter` and `<leader>id` work as in other views. `s` starts the entry under the
+  Navigation, marks, search, `o`, `y`, `Y`, `enter` and `P` work as in other views. `s` starts the entry under the
   cursor (or the marked ones) now, past the limit, without asking or jumping, and takes it off the queue; an
   entry whose item is busy, already runs the action or no longer matches its `when` is reported and dropped. In
   this view `s` wins over an action bound to `s`. `<leader>sc` drops the entry under the cursor (or the marked ones) from
@@ -318,7 +318,7 @@ positive duration or is set without `on_enter`.
     and `<leader>si` interrupts the marked sessions, or the one under the cursor, with the same confirmations as above.
   - `/` filters the rows by label; `esc` clears the marks and the search. The cursor stays on its session
     across refreshes.
-  - `P` toggles a preview of the session: name, action, state, age, working directory and its last output
+  - `P` toggles the details pane of the session: name, action, state, age, working directory and its last output
     lines, plus the item's title and URL when a view lists the item; orphan sessions get one too.
   - Item keys (`o`, `y`, `<leader>in`, `<leader>is`, …) and configured action keys do nothing here.
   - `q` quits (after confirming) as on any tab; there is no separate screen to go back from.

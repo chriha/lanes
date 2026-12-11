@@ -21,6 +21,49 @@ func write(t *testing.T, path, body string) {
 	}
 }
 
+// preview is the former name of details: still read, and a file setting both means details.
+func TestDetailsSetting(t *testing.T) {
+	tests := []struct {
+		name, global, project string // [settings] lines; project "" = no project file
+		want                  bool
+	}{
+		{"details", "details = true", "", true},
+		{"former preview", "preview = true", "", true},
+		{"details wins in one file", "preview = true\ndetails = false", "", false},
+		{"project details over global preview", "preview = true", "details = false", false},
+		{"project preview over global details", "details = true", "preview = false", false},
+		{"project without it keeps global", "preview = true", "claude_dir = \"x\"", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tmp := t.TempDir()
+			t.Setenv("XDG_CONFIG_HOME", filepath.Join(tmp, "cfg"))
+			t.Setenv("HOME", tmp)
+			proj := filepath.Join(tmp, "proj")
+			write(t, filepath.Join(tmp, "cfg", "lanes", "config.toml"), "[settings]\n"+tt.global+"\n"+
+				"[provider.gl]\ntype = \"gitlab\"\n[[view]]\nname = \"a\"\nprovider = \"gl\"\n")
+			if tt.project != "" {
+				write(t, filepath.Join(proj, ProjectFile), "[settings]\n"+tt.project+"\n")
+			}
+			if err := os.MkdirAll(proj, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			old, _ := os.Getwd()
+			defer os.Chdir(old)
+			if err := os.Chdir(proj); err != nil {
+				t.Fatal(err)
+			}
+			c, err := Load()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if c.Settings.Details != tt.want || c.Settings.Preview != nil {
+				t.Errorf("details = %v, preview = %v; want %v, nil", c.Settings.Details, c.Settings.Preview, tt.want)
+			}
+		})
+	}
+}
+
 func TestProjectOverlay(t *testing.T) {
 	tmp := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(tmp, "cfg"))
@@ -97,7 +140,7 @@ warn = "#eeeeee"
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Settings.PollInterval != "45s" || c.Settings.Preview || c.Settings.ClaudeDir != "~/.claude-personal" || !c.Settings.NoUpdateCheck {
+	if c.Settings.PollInterval != "45s" || c.Settings.Details || c.Settings.ClaudeDir != "~/.claude-personal" || !c.Settings.NoUpdateCheck {
 		t.Errorf("settings should merge per field: %+v", c.Settings)
 	}
 	if got := len(c.View); got != 3 || c.View[1].Filter != "draft" || c.View[2].Name != "c" {

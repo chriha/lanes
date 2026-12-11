@@ -111,7 +111,6 @@ const projectTail = `
 # [provider.todos]
 # type = "command"
 # command = "my-todo-exporter --json"
-# detail = 'my-todo-exporter --json --show "$LANES_ITEM_ID"'  # optional: one item's detail for d (see docs/providers.md)
 
 # ---------------------------------------------------------------------------------------------------------
 # Settings (merged per field with the global ones).
@@ -119,7 +118,7 @@ const projectTail = `
 # [settings]
 # poll_interval = "30s"       # how often lists refresh; Go duration, minimum 5s (default 30s)
 # poll_interval_blurred = "5m" # how often lists refresh while the terminal is unfocused; never below poll_interval (default 5m)
-# preview = false             # open the preview pane at startup (default false; toggle with P)
+# details = false             # open the details pane at startup (default false; toggle with P)
 # no_notify = false           # disable desktop notifications (default false)
 # no_update_check = false     # never check GitHub (once a day) for a newer lanes release (default false)
 # claude_dir = "~/.claude"    # show this Claude profile's usage in the footer (default: none)
@@ -154,13 +153,13 @@ const projectTail = `
 # ---------------------------------------------------------------------------------------------------------
 # Keymap: "<keys>" = "<action or built-in name>"; "" unbinds the keys. Keys use vim notation: r, gx, "<leader>r",
 # "<c-o>", "<space>", "<tab>", "<cr>", "<esc>". Your binding replaces a built-in one on the same keys; ? lists
-# every binding and the built-in names (item_details, snooze, toggle_preview, ...).
+# every binding and the built-in names (item_note, snooze, toggle_details, ...).
 #   https://github.com/chriha/lanes/blob/main/docs/usage.md#keys
 # ---------------------------------------------------------------------------------------------------------
 # [keymap]
 # r = "review"
 # "<leader>rr" = "review"
-# "<leader>d" = "item_details"
+# "<leader>d" = "item_note"
 
 # ---------------------------------------------------------------------------------------------------------
 # Actions: named, templated shell commands, run on the marked items (or the one under the cursor).
@@ -198,7 +197,7 @@ const projectTail = `
 # text = "#E6E8EE"
 # dim = "#6B7280"
 # selection = "#3A3560"   # selected row/tab background
-# labels = { bug = "#F87171", needs-info = "#FBBF24" }  # preview label colors by name, case-insensitive
+# labels = { bug = "#F87171", needs-info = "#FBBF24" }  # details pane label colors by name, case-insensitive
 # [theme.light]        # same color keys, light mode only; they win over the flat [theme] keys
 # accent = "#6C3FD1"
 # [theme.dark]         # same color keys, dark mode only

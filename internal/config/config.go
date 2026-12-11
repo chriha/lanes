@@ -23,9 +23,11 @@ import (
 )
 
 type Settings struct {
-	PollInterval  string `toml:"poll_interval"`
-	PollBlurred   string `toml:"poll_interval_blurred"` // poll interval while the terminal is unfocused
-	Preview       bool   `toml:"preview"`               // show the detail pane at startup (toggle with P)
+	PollInterval string `toml:"poll_interval"`
+	PollBlurred  string `toml:"poll_interval_blurred"` // poll interval while the terminal is unfocused
+	Details      bool   `toml:"details"`               // show the details pane at startup (toggle with P)
+	// Preview is the former name of Details, still read; foldPreview moves it into Details after each decode.
+	Preview       *bool  `toml:"preview"`
 	NoNotify      bool   `toml:"no_notify"`
 	NoUpdateCheck bool   `toml:"no_update_check"` // never ask GitHub whether a newer lanes release exists
 	ClaudeDir     string `toml:"claude_dir"`      // Claude config dir whose usage the footer shows, e.g. ~/.claude
@@ -61,7 +63,7 @@ type Colors struct {
 	Dim       string `toml:"dim"`
 	Selection string `toml:"selection"`
 
-	Labels map[string]string `toml:"labels"` // label name (case-insensitive) -> hex color, for the preview's labels line
+	Labels map[string]string `toml:"labels"` // label name (case-insensitive) -> hex color, for the details pane's labels line
 
 	AgentView AgentView `toml:"agent_view"` // the agent view's colors, overriding its neon defaults
 }
@@ -172,7 +174,6 @@ type Provider struct {
 	Type     string `toml:"type"`      // gitlab | github | github-issues | linear | auto (github for a github.com origin, else gitlab) | command
 	Project  string `toml:"project"`   // gitlab: group/project, github: owner/repo; empty = detect from git remote
 	Command  string `toml:"command"`   // command: shell command printing a JSON array of items
-	Detail   string `toml:"detail"`    // command: optional shell command printing one item's detail as JSON (id in $LANES_ITEM_ID)
 	Team     string `toml:"team"`      // linear: team key, e.g. ENG (required)
 	TokenEnv string `toml:"token_env"` // linear: env var holding the API key; empty = LINEAR_API_KEY
 }
@@ -410,6 +411,15 @@ func ProjectPath() string {
 	}
 }
 
+// foldPreview moves the former preview setting, decoded into s from the file md describes, into Details, unless
+// that file sets details too: details wins.
+func foldPreview(s *Settings, md toml.MetaData) {
+	if s.Preview != nil && !md.IsDefined("settings", "details") {
+		s.Details = *s.Preview
+	}
+	s.Preview = nil
+}
+
 // CheckFile parses the config file at path on its own, without merging it with another or validating the result.
 func CheckFile(path string) error {
 	var c Config
@@ -596,9 +606,11 @@ func Load() (*Config, error) {
 		}
 	}
 	var c Config
-	if _, err := toml.DecodeFile(p, &c); err != nil {
+	md, err := toml.DecodeFile(p, &c)
+	if err != nil {
 		return nil, fmt.Errorf("%s: %w", p, err)
 	}
+	foldPreview(&c.Settings, md)
 	if err := rejectBareRepeat(p); err != nil {
 		return nil, err
 	}
@@ -643,9 +655,11 @@ func Load() (*Config, error) {
 		}
 		global := append([]View(nil), c.View...) // copy: decoding below reuses the backing array
 		// decoding over c only touches the keys the file defines; slices are replaced, so views merge by hand
-		if _, err := toml.DecodeFile(pp, &c); err != nil {
+		md, err := toml.DecodeFile(pp, &c)
+		if err != nil {
 			return nil, fmt.Errorf("%s: %w", pp, err)
 		}
+		foldPreview(&c.Settings, md)
 		c.View = mergeViews(global, pc.View)
 		c.Marker = mergeMarkers(globalMarkers, pc.Marker)
 		// the project's own items win over the profiles, so their errors name the project file alone
@@ -852,7 +866,7 @@ const Default = `# lanes — global config. A ".lanes.toml" in a project overlay
 [settings]
 poll_interval = "30s"
 # poll_interval_blurred = "5m"  # how often lists refresh while the terminal is unfocused (never below poll_interval)
-# preview = true      # show the detail pane at startup (toggle with P)
+# details = true      # show the details pane at startup (toggle with P)
 # no_notify = true    # disable desktop notifications
 # no_update_check = true  # never check GitHub (once a day) for a newer lanes release
 # claude_dir = "~/.claude"  # show this Claude profile's usage in the footer (written by a Claude Code mod)
@@ -916,7 +930,7 @@ run = 'glab mr update {{.iid}} --ready'
 # accent = "#6C3FD1"
 # [theme.dark]         # same color keys, dark mode only
 # accent = "#A78BFA"
-# [theme.labels]       # preview label colors by name, case-insensitive; also [theme.light.labels] / [theme.dark.labels]
+# [theme.labels]       # details pane label colors by name, case-insensitive; also [theme.light.labels] / [theme.dark.labels]
 # bug = "#F87171"
 # needs-info = "#FBBF24"
 # [theme.agent_view]   # the agent view's neon colors; also [theme.light.agent_view] / [theme.dark.agent_view]

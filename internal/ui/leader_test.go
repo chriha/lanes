@@ -31,7 +31,7 @@ func TestLeaderKeys(t *testing.T) {
 		{name: "a key continuing nothing acts on its own", keys: []string{" ", "j"}, wantCursor: 1},
 		{name: "<leader>xj is no binding: j moves", keys: []string{" ", "x", "j"}, wantCursor: 1},
 		{name: "? opens the help", keys: []string{"?"}, wantMode: modeHelp},
-		{name: "other leader", leader: ",", keys: []string{",", "i", "d"}, wantMode: modeDetail},
+		{name: "other leader", leader: ",", keys: []string{",", "i", "h"}, wantMode: modeHistory},
 		{name: "other leader: space does nothing", leader: ",", keys: []string{" ", "j"}, wantCursor: 1},
 		{name: "built-in bound to another key", keymap: map[string]string{"M": "mark_all"}, keys: []string{"M"}, wantMarks: 5},
 		{name: "unbound built-in", keymap: map[string]string{"v": ""}, keys: []string{"v"}},
@@ -59,31 +59,31 @@ func TestWhichKeyFooter(t *testing.T) {
 	m.width = 200
 	nav(m, " ")
 	f := ansi.Strip(m.footer())
-	for _, want := range []string{"<leader> →", "i +5", "s +3", "esc cancel"} {
+	for _, want := range []string{"<leader> →", "i +4", "s +3", "esc cancel"} {
 		if !strings.Contains(f, want) {
 			t.Errorf("footer %q lacks %q", f, want)
 		}
 	}
 	nav(m, "i")
 	f = ansi.Strip(m.footer())
-	for _, want := range []string{"<leader>i →", "d details", "h history", "n note", "s shell", "z snooze"} {
+	for _, want := range []string{"<leader>i →", "h history", "n note", "s shell", "z snooze"} {
 		if !strings.Contains(f, want) {
 			t.Errorf("footer %q lacks %q", f, want)
 		}
 	}
-	nav(m, "d")
-	if m.mode != modeDetail {
-		t.Errorf("<leader>id: mode %d, want the details", m.mode)
+	nav(m, "h")
+	if m.mode != modeHistory {
+		t.Errorf("<leader>ih: mode %d, want the history", m.mode)
 	}
 }
 
 func TestHelpShowsBoundKeys(t *testing.T) {
 	m := newBackoffModel(t)
 	cfg := *m.cfg
-	cfg.Keymap = map[string]string{"<leader>d": "item_details", "<leader>iz": ""}
+	cfg.Keymap = map[string]string{"<leader>d": "item_note", "<leader>iz": ""}
 	m.cfg = &cfg
 	help := ansi.Strip(strings.Join(m.helpLines(), "\n"))
-	for _, want := range []string{"(leader: space)", "<leader>id, <leader>d", "<leader>sc", "item_details"} {
+	for _, want := range []string{"(leader: space)", "<leader>in, <leader>d", "<leader>sc", "item_note"} {
 		if !strings.Contains(help, want) {
 			t.Errorf("help lacks %q", want)
 		}
@@ -120,8 +120,8 @@ func TestFooterGrows(t *testing.T) {
 	}{
 		{name: "hint fits", width: 200, want: []string{"j move", "? help"}},
 		{name: "hint wraps", width: 40, multi: true, want: []string{"j move", "l view", "v mark", "enter jump", "<leader>sc close", "? help"}},
-		{name: "which-key fits in columns", width: 200, keys: []string{" "}, multi: true, want: []string{"<leader> →", "i +5", "s +3", "esc cancel"}},
-		{name: "which-key narrow", width: 30, keys: []string{" "}, multi: true, want: []string{"<leader> →", "i +5", "s +3"}},
+		{name: "which-key fits in columns", width: 200, keys: []string{" "}, multi: true, want: []string{"<leader> →", "i +4", "s +3", "esc cancel"}},
+		{name: "which-key narrow", width: 30, keys: []string{" "}, multi: true, want: []string{"<leader> →", "i +4", "s +3"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

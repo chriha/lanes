@@ -127,12 +127,12 @@ func (m *Model) openSessions() {
 }
 
 // sessionsPass says whether the sessions view leaves built-in command name to the list's handling: quitting,
-// switching views, the command line, search, help, refresh, the next session asking and the preview. Every other
+// switching views, the command line, search, help, refresh, the next session asking and the details pane. Every other
 // command it does not handle itself does nothing there, so item commands and actions never run from it.
 func sessionsPass(name string) bool {
 	switch name {
 	case "quit", "next_view", "prev_view", "queue_view", "sessions_view", "command_line", "search", "help", "refresh",
-		"reload_config", "next_asking", "toggle_preview":
+		"reload_config", "next_asking", "toggle_details":
 		return true
 	}
 	return false

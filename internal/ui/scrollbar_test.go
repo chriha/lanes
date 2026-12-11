@@ -125,20 +125,14 @@ func TestSessionsScrollbar(t *testing.T) {
 	}
 }
 
-func TestHelpAndDetailScrollbar(t *testing.T) {
+func TestHelpScrollbar(t *testing.T) {
 	for _, w := range []int{40, 80} {
-		for _, mode := range []string{"help", "detail"} {
+		for _, mode := range []string{"help"} {
 			t.Run(fmt.Sprintf("%s/w%d", mode, w), func(t *testing.T) {
 				m := newBackoffModel(t)
 				m.width, m.height = w, 12
 				m.Update(fetchedMsg{name: "p", items: manyItems(3)})
-				if mode == "help" {
-					m.mode = modeHelp
-				} else {
-					m.detail = m.items()[0]
-					m.detail.Fields = map[string]any{"ci_jobs": []string{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n"}}
-					m.mode = modeDetail
-				}
+				m.mode = modeHelp
 				screen := func() []string { return strings.Split(m.View(), "\n") }
 				body := func() []string { s := screen(); return s[:len(s)-1] }
 				bar := func() string { return string(barOf(body())) }
@@ -180,10 +174,9 @@ func TestHelpAndDetailScrollbar(t *testing.T) {
 	}
 	t.Run("no bar when it fits", func(t *testing.T) {
 		m := newBackoffModel(t)
-		m.width, m.height = 80, 200
+		m.width, m.height = 200, 1000
 		m.Update(fetchedMsg{name: "p", items: manyItems(3)})
-		m.detail = m.items()[0]
-		m.mode = modeDetail
+		m.mode = modeHelp
 		for _, l := range strings.Split(m.View(), "\n") {
 			if strings.ContainsAny(l, string([]rune{scrollbar.Thumb, scrollbar.Track})) {
 				t.Errorf("bar on a screen that fits: %q", l)

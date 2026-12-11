@@ -19,7 +19,7 @@ The project config **overlays** the global one — it does not replace it. You o
 
 | Section            | Merged                                                                 |
 |--------------------|------------------------------------------------------------------------|
-| `[settings]`       | per field — set only `preview = false` and `poll_interval` is kept     |
+| `[settings]`       | per field — set only `details = false` and `poll_interval` is kept     |
 | `[theme]`          | per field, also within `[theme.light]`, `[theme.dark]` and `[theme.agent_view]` |
 | `[keymap]`         | per key, as written (`"<leader>r"` and `" r"` are different entries)   |
 | `[provider.<n>]`   | by name — a provider defined in the project replaces the global one of that name as a whole |
@@ -174,7 +174,7 @@ profiles = ["<name>", ...]  # project config only, before any [table]: select gl
 [settings]
 poll_interval = "30s"   # how often lists refresh (minimum 5s)
 poll_interval_blurred = "5m"  # how often lists refresh while the terminal is unfocused (never below poll_interval)
-preview       = false   # open the preview pane at startup
+details       = false   # open the details pane at startup (former name: preview)
 no_notify     = false   # disable desktop notifications
 no_update_check = false # never check GitHub for a newer lanes release or fetch its release notes (see Updates under Install); :changelog still works
 claude_dir    = "~/.claude"   # show this Claude profile's usage in the footer (see Claude Code integration)
@@ -286,7 +286,7 @@ selection = "#2E2A4F"  # dark mode only
 Global config and `.lanes.toml` merge per field, also within `[theme.light]` and `[theme.dark]`. An invalid `mode` is a
 config error, like an invalid color.
 
-`[theme.labels]` colors labels in the preview's `labels` line by name. Names match case-insensitively (`Bug` uses the
+`[theme.labels]` colors labels in the details pane's `labels` line by name. Names match case-insensitively (`Bug` uses the
 key `bug`); a label without an entry keeps the text color. `[theme.light.labels]` and `[theme.dark.labels]` work like
 the other per-mode tables: per label, the active mode's entry wins over `[theme.labels]`, which wins over the text color.
 Global config and `.lanes.toml` merge per label. Two names in one table that differ only in case are a config error:

@@ -22,7 +22,7 @@ you what each session is doing (running, working, asking a question, waiting for
 
 ## Documentation
 
-- [Using lanes](docs/usage.md) — views, filters, sorting, groups, navigation, search, the command line, badges, preview, snoozing
+- [Using lanes](docs/usage.md) — views, filters, sorting, groups, navigation, search, the command line, badges, details pane, snoozing
 - [Actions](docs/actions.md) — session, shell and run actions, templates, multi-select, `when`, chaining, `on_enter`, notifications
 - [Remote](docs/remote.md) — driving a server's lanes from your laptop with `lanes connect`: clipboard, browser, notifications and latency
 - [Claude Code](docs/claude.md) — session status from Claude's hooks, resuming, usage in the footer, the agent view
@@ -66,7 +66,7 @@ look at a list, press a key, and the work starts in the background in a session 
 - **Snooze** — put an item aside (`<leader>iz`) until a time or until it changes; it leaves every view until then.
 - **Agent view** — `A` shows a Claude session as a live, scrollable neon dashboard: which agents run, who spawned
   whom, their model, effort, context use and current tool.
-- **Preview pane** — details of the selected item, its sessions and last run.
+- **Details pane** — the selected item's fields in fixed slots, its sessions and last run.
 - **Notifications** — desktop notification when a session needs you or ends.
 - **Global + project config** — one config for you, optional `.lanes.toml` per project that overrides only what
   it defines. Hot-reloaded, like tmux's `source-file`, but automatic.
@@ -151,7 +151,7 @@ views in the project's `.lanes.toml`, and run `lanes` again.
 Press `?` at any time for the built-in help (scroll with `j`/`k`, close with `q`).
 
 **Scrollbars.** Every scrollable area shows a one-column scrollbar on its right edge while its content overflows: the
-list, queue and sessions views, the help and detail screens, and in the agent view the diagram, the session log and
+list, queue and sessions views, the details pane, the help screens, and in the agent view the diagram, the session log and
 the session column. The thumb (`█`) is as tall as the visible part of the content (at least one cell) and moves with
 the scroll position over the track (`░`); nothing is drawn, and the full width stays, while everything fits. The
 list and the screens give up their last column to the bar, only while it shows. The text positions (`1–20 of 80`,
@@ -183,7 +183,7 @@ character is a key, `<leader>` is `space` (change it with `[settings] leader = "
 `<esc>` name the special keys; quote keys that contain `<`. After the leader, the footer lists the keys that may
 follow.
 
-The same table moves built-in commands, by name: `"<leader>d" = "item_details"` adds a key for the details screen,
+The same table moves built-in commands, by name: `"<leader>d" = "item_note"` adds a key for editing the note,
 and `"<leader>iz" = ""` unbinds snoozing. Your binding wins over a built-in one on the same keys, so `v = "review"`
 takes `v` from marking. `?` shows every key and the built-in names; see [Keys](docs/usage.md#keys) and
 [Actions](docs/actions.md).

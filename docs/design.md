@@ -33,9 +33,7 @@ an env var).
   `assignees`, `labels`, `blocked`/`blocked_by` from issue dependencies, `status`, `priority`); `linear` (a team's
   open Linear issues with the same ticket fields, `key` instead of `number`); `auto`, resolved
   on its first fetch after start or a config reload (in the background, so building it runs no `git`): `github` for a `github.com` origin, `gitlab` for any other host, so the global default config works in both kinds of
-  repo; or `command` provider: any shell command printing a JSON array of items, plus an optional `detail` command that
-  prints one item's `{description, jobs, threads, comments}` for the details screen (item id in `$LANES_ITEM_ID`,
-  run on `<leader>id` only, never with the list poll). Items are generic: `{id, title, url, fields{...}}`.
+  repo; or `command` provider: any shell command printing a JSON array of items. Items are generic: `{id, title, url, fields{...}}`.
 - **View** — name + provider + filter expression + columns + optional keymap overrides. Switch views with
   `tab`/`shift-tab`, `1-9`, or `:view <name>`.
 - **Filter** — `expr` expression evaluated client-side over item fields, e.g.
@@ -90,8 +88,8 @@ an env var).
   built-in command; `[keymap]` binds vim-notation sequences (`<leader>` = `[settings] leader`, default space) to
   built-ins and actions, the user's binding winning (`internal/keys`).
 - `/` fuzzy filter, `:` command line, `?` help, `enter` open session/jump in, `o` open URL, `<leader>sc` close session
-  (always confirms), `<leader>si` interrupt the session's command and keep its output (confirm; again: SIGKILL), `R` refresh, `<leader>ih` item history, `<leader>id` item details (every field untruncated, CI jobs one per line, plus description, pipeline, threads and comments fetched on demand; `J`/`K` thread cursor, `enter`/`space` fold one, `za`/`zA` fold/unfold all), `<leader>sn` jump to the next session asking/waiting (asking first, oldest
-  first, cycles), `S` sessions tab (the last tab: every session, also of items no longer listed; jump / close / interrupt, marks, search, preview), `A` agent view
+  (always confirms), `<leader>si` interrupt the session's command and keep its output (confirm; again: SIGKILL), `R` refresh, `<leader>ih` item history, `P` details pane (fields in fixed slots per view, two columns when wide, scrolled with `pgdown`/`pgup`), `<leader>sn` jump to the next session asking/waiting (asking first, oldest
+  first, cycles), `S` sessions tab (the last tab: every session, also of items no longer listed; jump / close / interrupt, marks, search, details pane), `A` agent view
   (below), `q` quit.
 - Live: background poll (default 30s) diffs into the list, preserving cursor + marks. First paint from disk
   cache (stale-while-revalidate). Terminal focus reporting (`tea.WithReportFocus`) slows the poll to
@@ -143,7 +141,7 @@ an env var).
   while lines append and shows `n/total` in its top border; `G` follows again. Every scrollable area draws a scrollbar while
   its content overflows (one shared renderer, `internal/ui/scrollbar`: thumb `█`, track `░`, thumb ∝ visible/total and at
   least one cell, placed by the offset; muted theme styles, the accent for the focused agent-view area): the list,
-  queue, sessions and the help/detail screens take the last column (content one column narrower only then), the diagram
+  queue, sessions, the details pane's fields and the help screens take the last column (content one column narrower only then), the diagram
   the last column and, when wider than the viewport, the last row of its viewport (it shrinks by them; `Model.viewport`
   lays the diagram out for what is left), the log and the session column the padding column inside their border. The
   text positions stay. Boxes are 28–30 cols (widened for long names, never narrower), as many per row as fit, every agent drawn
@@ -247,7 +245,7 @@ opus = "#FF4FE3"
     notes/      per-item notes (<state>/notes.json)
     snooze/     snoozed items, until a time or a changed fingerprint (<state>/snoozes.json)
     quietterm/  mutes bubbletea's init-time colour query (TERM=dumb until main); termbg/ asks once at start, bounded (ui re-asks on focus regain and catches the reply in its key messages)
-    ui/         bubbletea models: root, list, preview, cmdline, confirm, help; theme
+    ui/         bubbletea models: root, list, details pane, cmdline, confirm, help; theme
       flowview/ agent view: canvas, state, animation, layered tree layout, panels
 ```
 

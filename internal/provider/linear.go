@@ -8,9 +8,7 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"slices"
 	"strings"
-	"time"
 
 	"github.com/chriha/lanes/internal/item"
 )
@@ -233,40 +231,4 @@ func linearToItem(is linearIssue, me string) item.Item {
 			"blocked": len(blockedBy) > 0, "priority": int(is.Priority), "me": me,
 		}),
 	}
-}
-
-// linearDetailQuery loads one issue's detail for the detail screen, never with the list poll.
-// ponytail: first 100 comments only, replies listed flat; paginate if an issue ever exceeds that
-const linearDetailQuery = `query($id:String!){
-  issue(id:$id){ description comments(first:100){nodes{body createdAt user{displayName}}} }
-}`
-
-// Detail fetches an issue's description and comments, oldest comment first.
-func (l *Linear) Detail(ctx context.Context, it item.Item) (item.Detail, error) {
-	var r struct {
-		Issue *struct {
-			Description string
-			Comments    nodes[struct {
-				Body      string
-				CreatedAt time.Time
-				User      *linearUser // null for integrations
-			}]
-		}
-	}
-	if err := l.query(ctx, linearDetailQuery, map[string]any{"id": it.ID}, &r); err != nil {
-		return item.Detail{}, err
-	}
-	if r.Issue == nil {
-		return item.Detail{}, fmt.Errorf("linear: issue %s not found", it.ID)
-	}
-	d := item.Detail{Description: r.Issue.Description}
-	for _, c := range r.Issue.Comments.Nodes {
-		cm := item.Comment{Body: c.Body, Created: c.CreatedAt}
-		if c.User != nil {
-			cm.Author = c.User.DisplayName
-		}
-		d.Comments = append(d.Comments, cm)
-	}
-	slices.SortStableFunc(d.Comments, func(a, b item.Comment) int { return a.Created.Compare(b.Created) })
-	return d, nil
 }

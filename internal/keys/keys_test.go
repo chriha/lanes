@@ -111,16 +111,18 @@ func TestBuild(t *testing.T) {
 		wantErr  string
 	}{
 		{name: "default single key", seq: []string{"j"}, want: "down"},
-		{name: "default leader sequence", seq: []string{" ", "i", "d"}, want: "item_details"},
+		{name: "default leader sequence", seq: []string{" ", "i", "h"}, want: "item_history"},
 		{name: "leader alone waits", seq: []string{" "}, wantMore: true},
 		{name: "leader group waits", seq: []string{" ", "s"}, wantMore: true},
 		{name: "g waits", seq: []string{"g"}, wantMore: true},
 		{name: "space marks nothing", seq: []string{" ", "q"}},
 		{name: "action on a free key", user: map[string]string{"r": "review"}, seq: []string{"r"}, want: "review", action: true},
 		{name: "user wins over a built-in", user: map[string]string{"v": "review"}, seq: []string{"v"}, want: "review", action: true},
-		{name: "built-in on another key", user: map[string]string{"<leader>d": "item_details"}, seq: []string{" ", "d"}, want: "item_details"},
+		{name: "built-in on another key", user: map[string]string{"<leader>d": "item_history"}, seq: []string{" ", "d"}, want: "item_history"},
+		{name: "former name of a built-in", user: map[string]string{"<leader>d": "toggle_preview"}, seq: []string{" ", "d"}, want: "toggle_details"},
+		{name: "the details screen became the pane", user: map[string]string{"<leader>d": "item_details"}, seq: []string{" ", "d"}, want: "toggle_details"},
 		{name: "unbind", user: map[string]string{"<leader>iz": ""}, seq: []string{" ", "i", "z"}},
-		{name: "other leader", leader: ",", seq: []string{",", "i", "d"}, want: "item_details"},
+		{name: "other leader", leader: ",", seq: []string{",", "i", "h"}, want: "item_history"},
 		{name: "other leader frees space", leader: ",", seq: []string{" "}},
 		{name: "unknown target", user: map[string]string{"r": "nope"}, wantErr: `keymap "r": unknown action or built-in "nope"`},
 		{name: "same keys twice", user: map[string]string{"<leader>r": "review", " r": "review"}, wantErr: "same keys"},
@@ -218,18 +220,18 @@ func TestUserBindingsBeatDefaults(t *testing.T) {
 }
 
 func TestKeys(t *testing.T) {
-	m, err := Build(map[string]string{"<leader>d": "item_details", "<leader>is": "", "P": "review"}, " ", isAction("review"))
+	m, err := Build(map[string]string{"<leader>d": "item_history", "<leader>is": "", "P": "review"}, " ", isAction("review"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := m.Keys("item_details"), []string{"<leader>id", "<leader>d"}; !reflect.DeepEqual(got, want) {
-		t.Errorf("Keys(item_details) = %q, want %q", got, want)
+	if got, want := m.Keys("item_history"), []string{"<leader>ih", "<leader>d"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("Keys(item_history) = %q, want %q", got, want)
 	}
 	if got := m.Key("item_shell"); got != "" {
 		t.Errorf("unbound item_shell has key %q", got)
 	}
-	if got := m.Key("toggle_preview"); got != "" {
-		t.Errorf("toggle_preview replaced by an action still has key %q", got)
+	if got := m.Key("toggle_details"); got != "" {
+		t.Errorf("toggle_details replaced by an action still has key %q", got)
 	}
 	if got, want := m.Keys("down"), []string{"j", "down"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("Keys(down) = %q, want %q", got, want)
@@ -242,7 +244,7 @@ func TestContinuations(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := m.Continuations([]string{" "})
-	want := []Next{{"i", "+5"}, {"s", "+3"}}
+	want := []Next{{"i", "+4"}, {"s", "+3"}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("after <leader>: %v, want %v", got, want)
 	}

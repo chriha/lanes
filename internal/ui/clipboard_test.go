@@ -128,43 +128,6 @@ func TestCopyURLs(t *testing.T) {
 	})
 }
 
-// TestDetailCopyURL checks Y on the detail screen: the URL of the thread under the cursor, else the item's.
-func TestDetailCopyURL(t *testing.T) {
-	th := func(file, url string) item.Thread {
-		return item.Thread{File: file, Line: 1, URL: url, Comments: []item.Comment{{Author: "ann", Body: file + "-body"}}}
-	}
-	both := []item.Thread{th("a.go", "https://x/7#note_1"), th("b.go", "https://x/7#note_2")}
-	tests := []struct {
-		name string
-		prov *detailProv
-		keys []string
-		want string
-	}{
-		{"first thread", &detailProv{d: item.Detail{Threads: both}}, []string{"Y"}, "https://x/7#note_1"},
-		{"thread under the cursor", &detailProv{d: item.Detail{Threads: both}}, []string{"J", "Y"}, "https://x/7#note_2"},
-		{"thread without URL falls back to the item", &detailProv{d: item.Detail{Threads: []item.Thread{th("a.go", "")}}}, []string{"Y"}, "https://x/7"},
-		{"no threads copies the item URL", &detailProv{d: item.Detail{Description: "body"}}, []string{"Y"}, "https://x/7"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			m := detailModel(t, tt.prov)
-			var got []string
-			m.clip = func(s string) error { got = append(got, s); return nil }
-			_, cmd := keySeq(m, " ", "i", "d")
-			if cmd != nil {
-				m.Update(cmd())
-			}
-			nav(m, tt.keys...)
-			if m.mode != modeDetail {
-				t.Fatalf("mode = %d, want detail", m.mode)
-			}
-			if len(got) != 1 || got[0] != tt.want {
-				t.Errorf("copied %q, want %q", got, tt.want)
-			}
-		})
-	}
-}
-
 func TestCopyText(t *testing.T) {
 	tests := []struct {
 		name     string

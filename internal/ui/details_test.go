@@ -19,17 +19,17 @@ import (
 	"github.com/chriha/lanes/internal/session"
 )
 
-func TestPreviewCIJobs(t *testing.T) {
+func TestDetailsCIJobs(t *testing.T) {
 	tests := []struct {
 		name  string
 		jobs  any // nil: field not set
 		width int
 		want  string // the ci_jobs line, "" when it must be absent
 	}{
-		{"strings", []string{"✗ lint", "⚠ e2e"}, 120, "ci_jobs     ✗ lint, ⚠ e2e"},
-		{"decoded from the cache", []any{"✗ lint"}, 120, "ci_jobs     ✗ lint"},
-		{"empty", []string{}, 120, ""},
-		{"unset", nil, 120, ""},
+		{"strings", []string{"✗ lint", "⚠ e2e"}, twoColW - 1, "ci_jobs     ✗ lint, ⚠ e2e"},
+		{"decoded from the cache", []any{"✗ lint"}, twoColW - 1, "ci_jobs     ✗ lint"},
+		{"empty", []string{}, twoColW - 1, ""},
+		{"unset", nil, twoColW - 1, ""},
 		{"truncated at the pane width", []string{"✗ a-very-long-job-name"}, 24, "ci_jobs     ✗ a-very-l…"},
 	}
 	for _, tt := range tests {
@@ -42,7 +42,7 @@ func TestPreviewCIJobs(t *testing.T) {
 			}
 			m.data["p"] = []item.Item{{ID: "a", Fields: f}}
 			m.rebuild()
-			lines := strings.Split(ansi.Strip(m.preview()), "\n")
+			lines := strings.Split(ansi.Strip(m.detailsPane()), "\n")
 			idx := func(prefix string) int {
 				for i, l := range lines {
 					if strings.HasPrefix(strings.TrimSpace(l), prefix) {
@@ -53,7 +53,7 @@ func TestPreviewCIJobs(t *testing.T) {
 			}
 			if tt.want == "" {
 				if i := idx("ci_jobs"); i >= 0 {
-					t.Fatalf("preview has a ci_jobs line:\n%s", strings.Join(lines, "\n"))
+					t.Fatalf("details pane has a ci_jobs line:\n%s", strings.Join(lines, "\n"))
 				}
 				return
 			}
@@ -68,58 +68,180 @@ func TestPreviewCIJobs(t *testing.T) {
 	}
 }
 
-func TestPreviewKeepsCIJobsInCrowdedPane(t *testing.T) {
+func TestDetailsScrollsFields(t *testing.T) {
 	crowded := map[string]any{
 		"number": 7, "branch": "fix/x", "target": "main", "labels": []string{"bug"},
-		"reviewers": []string{"bo"}, "assignees": []string{"al"}, "ci": "failed", "open_threads": 2,
+		"reviewers": []string{"bo"}, "assignees": []string{"al"}, "ci": "failed", "ci_jobs": []string{"✗ lint"},
+		"open_threads": 2,
+	}
+	for _, withSession := range []bool{false, true} {
+		t.Run(fmt.Sprint("session ", withSession), func(t *testing.T) {
+			m := newNotesModel(t)
+			m.width = twoColW - 1 // one column: 9 slots in 7 rows, or 6 with a session line
+			m.data["p"] = []item.Item{{ID: "a", Title: "t", URL: "u", Author: "me", Fields: crowded}}
+			m.rebuild()
+			if withSession {
+				m.sessByItem[session.Key("a")] = []session.Info{{Name: "s", ItemKey: session.Key("a"), Created: time.Now(), Dead: true}}
+			}
+			view := func() []string {
+				out := m.detailsPane()
+				if n := strings.Count(out, "\n"); n != detailsH {
+					t.Fatalf("details pane has %d lines, want %d", n, detailsH)
+				}
+				var lines []string
+				for _, l := range strings.Split(ansi.Strip(out), "\n") {
+					lines = append(lines, strings.TrimSpace(strings.TrimRight(l, "█░ ")))
+				}
+				return lines
+			}
+			row := func(lines []string, k string) int {
+				for i, l := range lines {
+					if strings.HasPrefix(l, k) {
+						return i
+					}
+				}
+				return -1
+			}
+			lines := view()
+			if row(lines, "ci_jobs") >= 0 || row(lines, "author") != 2 {
+				t.Fatalf("want author on row 2 and ci_jobs scrolled out:\n%s", strings.Join(lines, "\n"))
+			}
+			if withSession && row(lines, "session") < 0 {
+				t.Errorf("details pane lacks the session line:\n%s", strings.Join(lines, "\n"))
+			}
+			for range 20 { // past the end: stops there
+				m.scrollDetails(1)
+			}
+			lines = view()
+			if r := row(lines, "open_threads"); r < 0 || row(lines, "author") >= 0 {
+				t.Fatalf("scrolled to the end, want open_threads shown and author scrolled out:\n%s", strings.Join(lines, "\n"))
+			}
+			if row(lines, "ci_jobs     ✗ lint") < 0 {
+				t.Errorf("scrolled to the end, want ci_jobs shown:\n%s", strings.Join(lines, "\n"))
+			}
+			for range 20 {
+				m.scrollDetails(-1)
+			}
+			if m.detailsOff != 0 || row(view(), "author") != 2 {
+				t.Errorf("scrolled back, want the top (offset %d):\n%s", m.detailsOff, strings.Join(view(), "\n"))
+			}
+		})
+	}
+}
+
+func TestDetailsTwoColumns(t *testing.T) {
+	fields := map[string]any{
+		"iid": "7", "branch": "fix/x", "target": "main", "labels": []string{"bug"}, "reviewers": []string{"bo", "kim"},
+		"approved_by": []string{"kim"}, "assignees": []string{"al"}, "ci": "failed", "open_threads": 2,
 	}
 	tests := []struct {
-		name     string
-		note     string
-		jobs     any    // nil: field not set
-		want     string // the ci_jobs line, "" when it must be absent
-		wantGone string // a field line trimmed to make room, "" for none
+		name    string
+		width   int
+		session bool
+		want    []string // field lines shown, in either column
+		gone    []string // field lines trimmed
+		left    string   // a line's left column ...
+		right   string   // ... and the right one beside it, at half the width; "" to skip
 	}{
-		{"fields fill the pane", "", []string{"✗ lint"}, "ci_jobs     ✗ lint", "open_threads"},
-		{"note and fields fill the pane", "one\ntwo\nthree", []any{"✗ lint"}, "ci_jobs     ✗ lint", "labels"},
-		{"empty jobs", "one\ntwo\nthree", []string{}, "", ""},
-		{"unset jobs", "", nil, "", ""},
+		{"wide", 120, false,
+			[]string{"author", "branch", "target", "labels", "reviewers", "approved_by", "assignees", "ci", "open_threads"},
+			nil, "reviewers   bo, kim", "approved_by kim"},
+		{"wide with a live session", 120, true,
+			[]string{"author", "branch", "target", "labels"}, []string{"reviewers", "approved_by"}, "author      me", "branch      fix/x"},
+		{"narrow", twoColW - 1, false,
+			[]string{"author", "branch", "target", "labels", "reviewers", "approved_by", "assignees"}, []string{"ci", "open_threads"}, "", ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			m := newNotesModel(t)
-			f := map[string]any{}
-			for k, v := range crowded {
-				f[k] = v
-			}
-			if tt.jobs != nil {
-				f["ci_jobs"] = tt.jobs
-			}
-			m.data["p"] = []item.Item{{ID: "a", Title: "t", URL: "u", Author: "me", Fields: f}}
+			m.width = tt.width
+			m.data["p"] = []item.Item{{ID: "a", Title: "t", URL: "u", Author: "me", Fields: fields}}
 			m.rebuild()
-			if tt.note != "" {
-				if err := m.notes.Set("a", tt.note); err != nil {
-					t.Fatal(err)
-				}
+			if tt.session {
+				m.sessByItem[session.Key("a")] = []session.Info{{Name: "s", ItemKey: session.Key("a"), Created: time.Now()}}
 			}
-			out := m.preview()
-			if n := strings.Count(out, "\n"); n != previewH {
-				t.Fatalf("preview has %d lines, want %d", n, previewH)
+			out := m.detailsPane()
+			if n := strings.Count(out, "\n"); n != detailsH {
+				t.Fatalf("details pane has %d lines, want %d", n, detailsH)
 			}
 			lines := strings.Split(ansi.Strip(out), "\n")
-			has := func(prefix string) string {
+			has := func(k string) bool {
 				for _, l := range lines {
-					if strings.HasPrefix(strings.TrimSpace(l), prefix) {
-						return strings.TrimSpace(l)
+					for _, half := range []string{l[:min(len(l), m.width/2)], strings.TrimSpace(l[min(len(l), m.width/2):])} {
+						if strings.HasPrefix(strings.TrimSpace(half), k) {
+							return true
+						}
 					}
 				}
-				return ""
+				return false
 			}
-			if got := has("ci_jobs"); got != tt.want {
-				t.Fatalf("ci_jobs line = %q, want %q:\n%s", got, tt.want, strings.Join(lines, "\n"))
+			for _, k := range tt.want {
+				if !has(k) {
+					t.Errorf("details pane lacks %q:\n%s", k, strings.Join(lines, "\n"))
+				}
 			}
-			if tt.wantGone != "" && has(tt.wantGone) != "" {
-				t.Errorf("%q line kept, want it trimmed:\n%s", tt.wantGone, strings.Join(lines, "\n"))
+			for _, k := range tt.gone {
+				if has(k) {
+					t.Errorf("details pane has %q, want it trimmed:\n%s", k, strings.Join(lines, "\n"))
+				}
+			}
+			if tt.right == "" {
+				return
+			}
+			for _, l := range lines {
+				if strings.HasPrefix(strings.TrimSpace(l), tt.left) {
+					if got := strings.TrimSpace(strings.TrimRight(l[m.width/2:], "█░")); got != tt.right {
+						t.Errorf("right of %q = %q, want %q:\n%s", tt.left, got, tt.right, strings.Join(lines, "\n"))
+					}
+					return
+				}
+			}
+			t.Errorf("details pane has no %q line:\n%s", tt.left, strings.Join(lines, "\n"))
+		})
+	}
+}
+
+func TestDetailsSlotsStayPut(t *testing.T) {
+	items := []item.Item{
+		{ID: "a", Author: "me", Fields: map[string]any{"branch": "feat/a", "reviewers": []string{"kim"},
+			"approved_by": []string{"kim"}, "ci": "passed"}},
+		{ID: "b", Author: "me", Fields: map[string]any{"branch": "feat/b", "reviewers": []string{},
+			"approved_by": []string{}, "ci": "failed", "labels": []string{"bug"}}},
+	}
+	for _, width := range []int{twoColW - 1, 120} {
+		t.Run(fmt.Sprint(width), func(t *testing.T) {
+			m := newNotesModel(t)
+			m.width = width
+			m.data["p"] = items
+			m.rebuild()
+			if err := m.notes.Set("b", "first\nsecond"); err != nil {
+				t.Fatal(err)
+			}
+			// where each field's label starts, per item
+			at := map[string]map[string][2]int{}
+			for i, it := range m.items() {
+				m.cursor = i
+				at[it.ID] = map[string][2]int{}
+				for r, l := range strings.Split(ansi.Strip(m.detailsPane()), "\n") {
+					for _, k := range []string{"author", "note", "branch", "labels", "reviewers", "approved_by", "ci "} {
+						if c := strings.Index(l, " "+k); c >= 0 {
+							at[it.ID][k] = [2]int{r, c}
+						}
+					}
+				}
+			}
+			for k, pos := range at["a"] {
+				if other, ok := at["b"][k]; ok && other != pos {
+					t.Errorf("%s at %v for a, %v for b", k, pos, other)
+				}
+			}
+			if _, ok := at["a"]["approved_by"]; !ok {
+				t.Errorf("a lacks approved_by: %v", at["a"])
+			}
+			for _, k := range []string{"approved_by", "reviewers", "note"} {
+				if _, ok := at[map[string]string{"approved_by": "b", "reviewers": "b", "note": "a"}[k]][k]; ok {
+					t.Errorf("%s shown without a value", k)
+				}
 			}
 		})
 	}
@@ -180,7 +302,7 @@ func TestTokenCount(t *testing.T) {
 	}
 }
 
-func TestPreviewLastRunLine(t *testing.T) {
+func TestDetailsLastRunLine(t *testing.T) {
 	m := newNotesModel(t)
 	m.width = 120
 	m.data["p"] = []item.Item{{ID: "a", Fields: map[string]any{"number": 7}}}
@@ -189,7 +311,7 @@ func TestPreviewLastRunLine(t *testing.T) {
 	history.Append(history.Event{Item: session.Key("a"), Action: "work", Event: "finished", Dur: 840, Tokens: &history.Tokens{Input: 12_000, Output: 500}})
 	// a queued on_enter start is no run: the last run stays the finished one
 	history.Append(history.Event{Item: session.Key("a"), Action: "review", Event: "auto"})
-	for _, l := range strings.Split(ansi.Strip(m.preview()), "\n") {
+	for _, l := range strings.Split(ansi.Strip(m.detailsPane()), "\n") {
 		if l = strings.TrimSpace(l); strings.HasPrefix(l, "last run") {
 			if want := "last run    work · 14m · 12k tok · ✓"; l != want {
 				t.Errorf("last run line = %q, want %q", l, want)
@@ -197,10 +319,10 @@ func TestPreviewLastRunLine(t *testing.T) {
 			return
 		}
 	}
-	t.Fatal("preview has no last run line")
+	t.Fatal("details pane has no last run line")
 }
 
-func TestPreviewStackFields(t *testing.T) {
+func TestDetailsStackFields(t *testing.T) {
 	stack := []item.Item{
 		{ID: "a", Fields: map[string]any{"number": 1, "branch": "feat/a", "target": "main"}},
 		{ID: "b", Fields: map[string]any{"number": 2, "branch": "feat/b", "target": "feat/a"}},
@@ -212,12 +334,13 @@ func TestPreviewStackFields(t *testing.T) {
 		want []string // the lines after target, in order; nil when the item is in no stack
 	}{
 		{"stacked item", "b", []string{"base        a", "stack_pos   2", "stack_size  2"}},
-		{"base of a stack", "a", []string{"stack_pos   1", "stack_size  2", "stacked_by  b"}},
+		{"base of a stack", "a", []string{"", "stack_pos   1", "stack_size  2", "stacked_by  b"}}, // b has a base: its slot stays empty
 		{"in no stack", "c", nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			m := newNotesModel(t)
+			m.width = twoColW - 1 // one column: the stack lines follow target
 			m.data["p"] = stack
 			m.rebuild()
 			m.cursor = -1
@@ -230,7 +353,7 @@ func TestPreviewStackFields(t *testing.T) {
 				t.Fatalf("item %q not listed", tt.id)
 			}
 			var lines []string
-			for _, l := range strings.Split(ansi.Strip(m.preview()), "\n") {
+			for _, l := range strings.Split(ansi.Strip(m.detailsPane()), "\n") {
 				lines = append(lines, strings.TrimSpace(l))
 			}
 			at := -1
@@ -240,12 +363,12 @@ func TestPreviewStackFields(t *testing.T) {
 				}
 			}
 			if at < 0 {
-				t.Fatalf("preview has no target line:\n%s", strings.Join(lines, "\n"))
+				t.Fatalf("details pane has no target line:\n%s", strings.Join(lines, "\n"))
 			}
 			for _, k := range []string{"base ", "stack_pos ", "stack_size ", "stacked_by "} {
 				for _, l := range lines {
 					if tt.want == nil && strings.HasPrefix(l, k) {
-						t.Fatalf("preview of an unstacked item has %q:\n%s", l, strings.Join(lines, "\n"))
+						t.Fatalf("details pane of an unstacked item has %q:\n%s", l, strings.Join(lines, "\n"))
 					}
 				}
 			}
@@ -258,26 +381,26 @@ func TestPreviewStackFields(t *testing.T) {
 	}
 }
 
-// sessionsPreview opens the sessions view with its preview on m, feeds it peek and returns the preview's lines.
-func sessionsPreview(t *testing.T, m *Model, peek sessPeekMsg) []string {
+// sessionsDetails opens the sessions view with its details pane on m, feeds it peek and returns the details pane's lines.
+func sessionsDetails(t *testing.T, m *Model, peek sessPeekMsg) []string {
 	t.Helper()
-	m.preview_ = true
+	m.detailsOpen = true
 	m.openSessions()
 	m.Update(peek)
-	out := m.preview()
-	if n := strings.Count(out, "\n"); n != previewH {
-		t.Fatalf("preview has %d lines, want %d", n, previewH)
+	out := m.detailsPane()
+	if n := strings.Count(out, "\n"); n != detailsH {
+		t.Fatalf("details pane has %d lines, want %d", n, detailsH)
 	}
 	return strings.Split(ansi.Strip(out), "\n")
 }
 
-func TestSessionPreview(t *testing.T) {
+func TestSessionDetails(t *testing.T) {
 	created := time.Now().Add(-5 * time.Minute)
 	tests := []struct {
 		name   string
 		info   session.Info
 		peek   sessPeekMsg
-		want   []string // lines the preview must have, without the leading pad and trailing spaces
+		want   []string // lines the details pane must have, without the leading pad and trailing spaces
 		absent []string // line prefixes it must not have
 	}{
 		{"listed item",
@@ -321,19 +444,19 @@ func TestSessionPreview(t *testing.T) {
 				t.Fatal(err)
 			}
 			m.views[0].cfg.Provider, m.views[0].filter = "p", f
-			lines := sessionsPreview(t, m, tt.peek)
+			lines := sessionsDetails(t, m, tt.peek)
 			for i := range lines {
 				lines[i] = strings.TrimRight(strings.TrimPrefix(lines[i], " "), " ")
 			}
 			for _, w := range tt.want {
 				if !slices.Contains(lines, w) {
-					t.Errorf("preview lacks %q:\n%s", w, strings.Join(lines, "\n"))
+					t.Errorf("details pane lacks %q:\n%s", w, strings.Join(lines, "\n"))
 				}
 			}
 			for _, a := range tt.absent {
 				for _, l := range lines {
 					if strings.HasPrefix(l, a) {
-						t.Errorf("preview has %q:\n%s", l, strings.Join(lines, "\n"))
+						t.Errorf("details pane has %q:\n%s", l, strings.Join(lines, "\n"))
 					}
 				}
 			}
@@ -341,29 +464,29 @@ func TestSessionPreview(t *testing.T) {
 	}
 }
 
-func TestSessionPreviewKeepsLastOutputLines(t *testing.T) {
+func TestSessionDetailsKeepsLastOutputLines(t *testing.T) {
 	m := sessModel(t, session.Info{Name: "fix~9", Action: "fix", ItemKey: "9", Created: time.Now()})
 	var out []string
 	for i := 1; i <= 20; i++ {
 		out = append(out, fmt.Sprintf("line %d", i))
 	}
-	lines := sessionsPreview(t, m, sessPeekMsg{name: "fix~9", dir: "/w", out: out})
-	if got := strings.TrimSpace(lines[previewH-1]); got != "line 20" {
-		t.Errorf("last preview line = %q, want the newest output line:\n%s", got, strings.Join(lines, "\n"))
+	lines := sessionsDetails(t, m, sessPeekMsg{name: "fix~9", dir: "/w", out: out})
+	if got := strings.TrimSpace(lines[detailsH-1]); got != "line 20" {
+		t.Errorf("last details pane line = %q, want the newest output line:\n%s", got, strings.Join(lines, "\n"))
 	}
 }
 
 func TestPollPeek(t *testing.T) {
 	tests := []struct {
 		name     string
-		preview  bool
+		details  bool
 		onTab    bool
 		sessions []session.Info
 		peeking  bool
 		want     bool
 	}{
-		{"preview on the sessions tab", true, true, names("fix~1"), false, true},
-		{"preview off", false, true, names("fix~1"), false, false},
+		{"details pane on the sessions tab", true, true, names("fix~1"), false, true},
+		{"details pane off", false, true, names("fix~1"), false, false},
 		{"other tab", true, false, names("fix~1"), false, false},
 		{"no session", true, true, nil, false, false},
 		{"one in flight", true, true, names("fix~1"), true, false},
@@ -371,7 +494,7 @@ func TestPollPeek(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			m := sessModel(t, tt.sessions...)
-			m.preview_ = tt.preview
+			m.detailsOpen = tt.details
 			if tt.onTab {
 				m.openSessions()
 			}
@@ -383,11 +506,11 @@ func TestPollPeek(t *testing.T) {
 	}
 }
 
-// itemPreviewLines is the preview of the first item of view 0 on m, with sessions attached to it, after the
-// preview polled peek (when its name is set); it returns the lines without ANSI codes.
-func itemPreviewLines(t *testing.T, m *Model, peek sessPeekMsg) []string {
+// itemDetailsLines is the details pane of the first item of view 0 on m, with sessions attached to it, after the
+// details pane polled peek (when its name is set); it returns the lines without ANSI codes.
+func itemDetailsLines(t *testing.T, m *Model, peek sessPeekMsg) []string {
 	t.Helper()
-	m.preview_ = true
+	m.detailsOpen = true
 	m.views[0].items[0].URL = "https://example.com/1"
 	m.views[0].items[0].Fields = map[string]any{"iid": 1, "branch": "feat", "labels": []string{"a"}, "ci": "passed", "target": "main"}
 	for _, s := range m.sessions {
@@ -396,14 +519,14 @@ func itemPreviewLines(t *testing.T, m *Model, peek sessPeekMsg) []string {
 	if peek.name != "" {
 		m.Update(peek)
 	}
-	out := m.preview()
-	if n := strings.Count(out, "\n"); n != previewH {
-		t.Fatalf("preview has %d lines, want %d", n, previewH)
+	out := m.detailsPane()
+	if n := strings.Count(out, "\n"); n != detailsH {
+		t.Fatalf("details pane has %d lines, want %d", n, detailsH)
 	}
 	return strings.Split(strings.TrimSuffix(ansi.Strip(out), "\n"), "\n")
 }
 
-func TestItemPreviewTailsLiveSession(t *testing.T) {
+func TestItemDetailsTailsLiveSession(t *testing.T) {
 	now := time.Now()
 	live := session.Info{Name: "fix~1", Action: "fix", ItemKey: "1", Created: now}
 	older := session.Info{Name: "review~1", Action: "review", ItemKey: "1", Created: now.Add(-time.Hour)}
@@ -413,7 +536,7 @@ func TestItemPreviewTailsLiveSession(t *testing.T) {
 		name     string
 		sessions []session.Info
 		peek     sessPeekMsg
-		want     []string // lines the preview must have, trimmed
+		want     []string // lines the details pane must have, trimmed
 		absent   []string // line prefixes it must not have
 	}{
 		{"live session shows its last output lines", []session.Info{live},
@@ -441,19 +564,19 @@ func TestItemPreviewTailsLiveSession(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			m := sessModel(t, tt.sessions...)
-			lines := itemPreviewLines(t, m, tt.peek)
+			lines := itemDetailsLines(t, m, tt.peek)
 			for i := range lines {
 				lines[i] = strings.TrimSpace(lines[i])
 			}
 			for _, w := range tt.want {
 				if !slices.Contains(lines, w) {
-					t.Errorf("preview lacks %q:\n%s", w, strings.Join(lines, "\n"))
+					t.Errorf("details pane lacks %q:\n%s", w, strings.Join(lines, "\n"))
 				}
 			}
 			for _, a := range tt.absent {
 				for _, l := range lines {
 					if strings.HasPrefix(l, a) {
-						t.Errorf("preview has %q:\n%s", l, strings.Join(lines, "\n"))
+						t.Errorf("details pane has %q:\n%s", l, strings.Join(lines, "\n"))
 					}
 				}
 			}
@@ -461,17 +584,17 @@ func TestItemPreviewTailsLiveSession(t *testing.T) {
 	}
 }
 
-func TestItemPreviewSplitsAtHalf(t *testing.T) {
+func TestItemDetailsSplitsAtHalf(t *testing.T) {
 	m := sessModel(t, session.Info{Name: "fix~1", Action: "fix", ItemKey: "1", Created: time.Now()})
-	lines := itemPreviewLines(t, m, sessPeekMsg{name: "fix~1", out: []string{"a", "b", "c", "d", "e", "f"}})
-	if got := strings.TrimSpace(lines[previewH-1]); got != "f" {
-		t.Errorf("last preview line = %q, want the newest output line:\n%s", got, strings.Join(lines, "\n"))
+	lines := itemDetailsLines(t, m, sessPeekMsg{name: "fix~1", out: []string{"a", "b", "c", "d", "e", "f"}})
+	if got := strings.TrimSpace(lines[detailsH-1]); got != "f" {
+		t.Errorf("last details pane line = %q, want the newest output line:\n%s", got, strings.Join(lines, "\n"))
 	}
 	if got := strings.TrimSpace(lines[0]); !strings.HasPrefix(got, "1") {
-		t.Errorf("first preview line = %q, want the item header:\n%s", got, strings.Join(lines, "\n"))
+		t.Errorf("first details pane line = %q, want the item header:\n%s", got, strings.Join(lines, "\n"))
 	}
-	if got := strings.TrimSpace(lines[previewH-4]); !strings.HasPrefix(got, "output") {
-		t.Errorf("line %d = %q, want the output label:\n%s", previewH-4, got, strings.Join(lines, "\n"))
+	if got := strings.TrimSpace(lines[detailsH-4]); !strings.HasPrefix(got, "output") {
+		t.Errorf("line %d = %q, want the output label:\n%s", detailsH-4, got, strings.Join(lines, "\n"))
 	}
 }
 
@@ -481,12 +604,12 @@ func TestPollPeekItemView(t *testing.T) {
 	dead.Dead = true
 	tests := []struct {
 		name     string
-		preview  bool
+		details  bool
 		sessions []session.Info
 		want     bool
 	}{
 		{"live session under the cursor", true, []session.Info{live}, true},
-		{"preview closed", false, []session.Info{live}, false},
+		{"details pane closed", false, []session.Info{live}, false},
 		{"finished session", true, []session.Info{dead}, false},
 		{"no session", true, nil, false},
 	}
@@ -496,7 +619,7 @@ func TestPollPeekItemView(t *testing.T) {
 			for _, s := range tt.sessions {
 				m.sessByItem[s.ItemKey] = append(m.sessByItem[s.ItemKey], s)
 			}
-			m.preview_ = tt.preview
+			m.detailsOpen = tt.details
 			if got := m.pollPeek() != nil; got != tt.want {
 				t.Errorf("pollPeek() != nil = %v, want %v", got, tt.want)
 			}
@@ -504,30 +627,30 @@ func TestPollPeekItemView(t *testing.T) {
 	}
 }
 
-func TestItemPreviewKeepsTailWithManySessions(t *testing.T) {
+func TestItemDetailsKeepsTailWithManySessions(t *testing.T) {
 	now := time.Now()
 	var ss []session.Info
 	for _, a := range []string{"a", "b", "c", "d", "e", "f"} {
 		ss = append(ss, session.Info{Name: a + "~1", Action: a, ItemKey: "1", Created: now})
 	}
 	m := sessModel(t, ss...)
-	lines := itemPreviewLines(t, m, sessPeekMsg{name: "a~1", out: []string{"tail"}})
-	if got := strings.TrimSpace(lines[previewH-previewH/2]); got != "output      tail" {
-		t.Errorf("line %d = %q, want the output:\n%s", previewH-previewH/2, got, strings.Join(lines, "\n"))
+	lines := itemDetailsLines(t, m, sessPeekMsg{name: "a~1", out: []string{"tail"}})
+	if got := strings.TrimSpace(lines[detailsH-detailsH/2]); got != "output      tail" {
+		t.Errorf("line %d = %q, want the output:\n%s", detailsH-detailsH/2, got, strings.Join(lines, "\n"))
 	}
 }
 
-// summaryLine is the item preview's "summary" line after the cursor item's summary session was read, or "".
+// summaryLine is the item details pane's "summary" line after the cursor item's summary session was read, or "".
 func summaryLine(t *testing.T, m *Model, text string) string {
 	t.Helper()
-	m.preview_ = true
+	m.detailsOpen = true
 	if text != "" {
 		s, ok := m.summaryTarget(m.items()[0])
 		if ok {
 			m.Update(summaryMsg{s.Name, summaryKey(s), text})
 		}
 	}
-	for _, l := range strings.Split(ansi.Strip(m.preview()), "\n") {
+	for _, l := range strings.Split(ansi.Strip(m.detailsPane()), "\n") {
 		if rest, ok := strings.CutPrefix(strings.TrimSpace(l), "summary"); ok {
 			return strings.TrimSpace(rest)
 		}
@@ -535,7 +658,7 @@ func summaryLine(t *testing.T, m *Model, text string) string {
 	return ""
 }
 
-func TestItemPreviewSummaryPerState(t *testing.T) {
+func TestItemDetailsSummaryPerState(t *testing.T) {
 	now := time.Now()
 	tests := []struct {
 		name string
@@ -560,7 +683,7 @@ func TestItemPreviewSummaryPerState(t *testing.T) {
 	}
 }
 
-func TestItemPreviewSummaryGoesStaleOnStateChange(t *testing.T) {
+func TestItemDetailsSummaryGoesStaleOnStateChange(t *testing.T) {
 	now := time.Now()
 	waiting := session.Info{Name: "fix~1", Action: "fix", ItemKey: "1", Created: now, Claude: "waiting", Since: now}
 	m := sessModel(t, waiting)
@@ -599,7 +722,7 @@ func TestPollSummary(t *testing.T) {
 	}
 	tests := []struct {
 		name    string
-		preview bool
+		details bool
 		info    session.Info
 		seen    bool // a read for the session's current state is already in
 		busy    bool
@@ -608,7 +731,7 @@ func TestPollSummary(t *testing.T) {
 		{"new state", true, waiting, false, false, true},
 		{"already read", true, waiting, true, false, false},
 		{"read in flight", true, waiting, false, true, false},
-		{"preview closed", false, waiting, false, false, false},
+		{"details pane closed", false, waiting, false, false, false},
 		{"working", true, session.Info{Name: "fix~1", ItemKey: "1", Claude: "working"}, false, false, false},
 	}
 	for _, tt := range tests {
@@ -616,7 +739,7 @@ func TestPollSummary(t *testing.T) {
 			m := sessModel(t, tt.info)
 			transcript(t, tt.info.Name)
 			m.sessByItem["1"] = []session.Info{tt.info}
-			m.preview_, m.summing = tt.preview, tt.busy
+			m.detailsOpen, m.summing = tt.details, tt.busy
 			if tt.seen {
 				m.onSummary(summaryMsg{tt.info.Name, summaryKey(tt.info), "x"})
 			}
@@ -643,7 +766,7 @@ func TestPollSummaryRetriesEmptyReads(t *testing.T) {
 	info := session.Info{Name: "fix~1", Action: "fix", ItemKey: "1", Created: now, Claude: "waiting", Since: now}
 	m := sessModel(t, info)
 	m.sessByItem["1"] = []session.Info{info}
-	m.preview_ = true
+	m.detailsOpen = true
 	reads := 0
 	for i := 0; i < 10; i++ {
 		cmd := m.pollSummary()

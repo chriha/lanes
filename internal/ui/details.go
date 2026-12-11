@@ -12,18 +12,22 @@ import (
 	"github.com/chriha/lanes/internal/history"
 	"github.com/chriha/lanes/internal/item"
 	"github.com/chriha/lanes/internal/session"
+	"github.com/chriha/lanes/internal/ui/scrollbar"
 )
 
-const previewH = 9
+const detailsH = 9
 
-// tailH is the number of lines the lower half of an item's preview shows of its live session's output.
-const tailH = previewH / 2
+// twoColW is the narrowest terminal whose details pane lays its field lines out in two columns.
+const twoColW = 80
 
-// preferred are the fields the preview lists, in this order; approved_by follows reviewers so the approvers of an
+// tailH is the number of lines the lower half of an item's details pane shows of its live session's output.
+const tailH = detailsH / 2
+
+// preferred are the fields the details pane lists, in this order; approved_by follows reviewers so the approvers of an
 // MR/PR stay in view when the pane trims its field lines.
 var preferred = []string{"branch", "target", "base", "stack_pos", "stack_size", "stacked_by", "ticket", "labels", "reviewers", "approved_by", "assignees", "blocked_by", "blocking", "related", "ci", "ci_jobs", "diverged", "open_threads"}
 
-// idKeys are the identifier fields; the preview leaves them out, as its first line already shows the item's id.
+// idKeys are the identifier fields; the details pane leaves them out, as its first line already shows the item's id.
 var idKeys = map[string]bool{"iid": true, "number": true, "key": true}
 
 func fmtVal(v any) string {
@@ -88,82 +92,27 @@ func relationLine(it item.Item, rel string) string {
 	return strings.Join(parts, sText.Render(", "))
 }
 
-// preview renders exactly previewH lines of detail for the item under the cursor.
-func (m *Model) preview() string {
-	lines := make([]string, 0, previewH)
+// detailsPane renders exactly detailsH lines of detail for the item under the cursor.
+func (m *Model) detailsPane() string {
+	lines := make([]string, 0, detailsH)
 	if m.onSessionsTab() {
-		lines = m.sessionPreview()
+		lines = m.sessionDetails()
 	} else if it := m.items(); m.cursor < len(it) {
 		cur := it[m.cursor]
-		lines = append(lines, " "+sID.Render(cur.ID)+"  "+sTitle.Render(cur.Title), " "+sDim.Render(cur.URL))
-		keys := []string{}
-		for _, k := range preferred {
-			if _, ok := cur.Fields[k]; ok {
-				keys = append(keys, k)
-			}
-		}
-		if len(keys) == 0 {
-			for k := range cur.Fields {
-				if !idKeys[k] {
-					keys = append(keys, k)
-				}
-			}
-			sort.Strings(keys)
-		}
-		lines = append(lines, " "+sDim.Render(fmt.Sprintf("%-12s", "author"))+sText.Render(cur.Author))
-		note := m.notes.Get(cur.ID)
-		if note != "" {
-			label := "note"
-			if v, ok := cur.Fields["note"]; ok && v != any(note) {
-				label = "my note" // the provider's note field is listed below under "note"
-			}
-			for _, l := range strings.Split(note, "\n") {
-				lines = append(lines, " "+sDim.Render(fmt.Sprintf("%-12s", label))+sText.Render(l))
-				label = ""
-			}
-		}
-		jobs := -1 // index of the ci_jobs line, -1 when there is none
-		for _, k := range keys {
-			if k == "note" && cur.Fields[k] == any(note) {
-				continue // shown above
-			}
-			if rel := relationLine(cur, k); rel != "" {
-				lines = append(lines, " "+sDim.Render(fmt.Sprintf("%-12s", k))+rel)
-				continue
-			}
-			if relationKeys[k] {
-				continue // no open or closed ids
-			}
-			if k == "labels" {
-				if l := labelsLine(cur.Fields[k]); l != "" {
-					lines = append(lines, " "+sDim.Render(fmt.Sprintf("%-12s", k))+l)
-					continue
-				}
-			}
-			if v := fmtVal(cur.Fields[k]); v != "" && v != "[]" && v != "0" {
-				if k == "ci_jobs" {
-					jobs = len(lines)
-				}
-				lines = append(lines, " "+sDim.Render(fmt.Sprintf("%-12s", k))+sText.Render(v))
-			}
-		}
-		// the session and last-run lines outrank the field lines: trim the fields to make room, but keep the
-		// ci_jobs line (the failed jobs) as the last field line when it would be cut
-		extra := m.previewSessions(cur)
-		budget := previewH
+		head := []string{" " + sID.Render(cur.ID) + "  " + sTitle.Render(cur.Title), " " + sDim.Render(cur.URL)}
+		slots := m.detailSlots(it)
+		// the field grid always has the same layout: the session and last-run lines (and the output tail) take the
+		// bottom of the pane, and the grid scrolls (details_down / details_up) in the rows left above them
+		extra := m.detailSessions(cur)
+		budget := detailsH
 		live, tailing := m.liveSession(cur)
 		if tailing {
-			budget = previewH - tailH
+			budget = detailsH - tailH
 		}
 		extra = extra[:min(len(extra), budget)] // many sessions must not push the tail out of the pane
-		if room := budget - len(extra); len(lines) > room {
-			if jobs >= room && room > 0 {
-				jobsLine := lines[jobs]
-				lines = append(lines[:room-1], jobsLine)
-			} else {
-				lines = lines[:max(room, 0)]
-			}
-		}
+		head = head[:min(len(head), max(budget-len(extra), 0))]
+		rows := max(budget-len(extra)-len(head), 0)
+		lines = append(head, m.fieldRows(cur, slots, rows)...)
 		lines = append(lines, extra...)
 		if tailing {
 			for len(lines) < budget {
@@ -175,10 +124,172 @@ func (m *Model) preview() string {
 	for i := range lines {
 		lines[i] = ansi.Truncate(lines[i], m.width, "…")
 	}
-	for len(lines) < previewH {
+	for len(lines) < detailsH {
 		lines = append(lines, "")
 	}
-	return strings.Join(lines[:previewH], "\n") + "\n"
+	return strings.Join(lines[:detailsH], "\n") + "\n"
+}
+
+// noteSlot and myNoteSlot are the slots of your note in the details pane: myNoteSlot when the view also has a
+// provider field called note.
+const (
+	noteSlot   = "\x00note"
+	myNoteSlot = "\x00my note"
+)
+
+// detailSlots are the slots of the details pane's field lines, the same for every item of the view so a field keeps
+// its place as the cursor moves: author, your note when an item of the view has one, then the preferred fields any
+// item of the view has, in that order; when none has one, all their fields, sorted. Identifier fields are left
+// out, as the first line shows the id, and so is the copy of your note in the note field (see withNote).
+func (m *Model) detailSlots(items []item.Item) []string {
+	has := map[string]bool{}
+	noted := false
+	for _, it := range items {
+		note := m.notes.Get(it.ID)
+		noted = noted || note != ""
+		for k, v := range it.Fields {
+			if k == "note" && note != "" && v == any(note) {
+				continue
+			}
+			has[k] = true
+		}
+	}
+	var keys []string
+	for _, k := range preferred {
+		if has[k] {
+			keys = append(keys, k)
+		}
+	}
+	if len(keys) == 0 {
+		for k := range has {
+			if !idKeys[k] {
+				keys = append(keys, k)
+			}
+		}
+		sort.Strings(keys)
+	}
+	slots := []string{"author"}
+	if noted {
+		if has["note"] {
+			slots = append(slots, myNoteSlot)
+		} else {
+			slots = append(slots, noteSlot)
+		}
+	}
+	return append(slots, keys...)
+}
+
+// kv is a details pane line: label, dimmed and padded to 12 columns, then v.
+func kv(label, v string) string { return " " + sDim.Render(fmt.Sprintf("%-12s", label)) + v }
+
+// slotLine is the field line of it for slot k, or "" when it has no value there: the slot stays empty.
+func (m *Model) slotLine(it item.Item, k string) string {
+	switch k {
+	case "author":
+		if it.Author == "" {
+			return ""
+		}
+		return kv(k, sText.Render(it.Author))
+	case noteSlot, myNoteSlot:
+		note := m.notes.Get(it.ID)
+		if note == "" {
+			return ""
+		}
+		// one line, so the slots below keep their place
+		return kv(strings.TrimPrefix(k, "\x00"), sText.Render(strings.Join(strings.Split(strings.TrimRight(note, "\n"), "\n"), " ⏎ ")))
+	case "note":
+		if v, ok := it.Fields[k]; ok && v == any(m.notes.Get(it.ID)) {
+			return "" // only the copy of your note, in its own slot
+		}
+	}
+	if relationKeys[k] {
+		if rel := relationLine(it, k); rel != "" {
+			return kv(k, rel)
+		}
+		return "" // no open or closed ids
+	}
+	if k == "labels" {
+		if l := labelsLine(it.Fields[k]); l != "" {
+			return kv(k, l)
+		}
+	}
+	if v, ok := it.Fields[k]; ok {
+		if v := fmtVal(v); v != "" && v != "[]" && v != "0" {
+			return kv(k, sText.Render(v))
+		}
+	}
+	return ""
+}
+
+// gridRows are the item's slot lines laid out in rows: one slot per row in a pane narrower than twoColW, in a wider
+// one two slots per row (left, then right), each in half of width (the pane's, less a scrollbar) and cut to it. A
+// slot's row and column depend only on its index.
+func (m *Model) gridRows(it item.Item, slots []string, width int) []string {
+	cells := make([]string, len(slots))
+	for i, k := range slots {
+		cells[i] = m.slotLine(it, k)
+	}
+	if m.width < twoColW {
+		return cells
+	}
+	colW := width / 2
+	out := make([]string, 0, (len(cells)+1)/2)
+	for i := 0; i < len(cells); i += 2 {
+		l := ansi.Truncate(cells[i], colW-1, "…")
+		if i+1 < len(cells) && cells[i+1] != "" {
+			l += strings.Repeat(" ", colW-ansi.StringWidth(l)) + ansi.Truncate(cells[i+1], width-colW, "…")
+		}
+		out = append(out, l)
+	}
+	return out
+}
+
+// fieldRows are the rows of the item's field grid shown in a viewport of the given height, from the details pane's scroll
+// offset (clamped), with a scrollbar in the last column when the grid is taller than the viewport.
+func (m *Model) fieldRows(it item.Item, slots []string, height int) []string {
+	if height <= 0 {
+		return nil
+	}
+	grid := m.gridRows(it, slots, m.width)
+	if len(grid) <= height {
+		return grid
+	}
+	grid = m.gridRows(it, slots, m.width-1) // one column for the bar
+	off := min(max(m.detailsOff, 0), len(grid)-height)
+	bar := scrollbar.Rows(off, height, len(grid), height)
+	out := make([]string, height)
+	for i := range out {
+		r := ansi.Truncate(grid[off+i], m.width-1, "…")
+		style := sBarTrack
+		if bar[i] == scrollbar.Thumb {
+			style = sBarThumb
+		}
+		out[i] = r + strings.Repeat(" ", max(m.width-1-ansi.StringWidth(r), 0)) + style.Render(string(bar[i]))
+	}
+	return out
+}
+
+// detailRows is how many rows of the cursor item's field grid there are, and how many of them the details pane shows.
+func (m *Model) detailRows() (total, shown int) {
+	it := m.items()
+	if m.onSessionsTab() || m.cursor >= len(it) {
+		return 0, 0
+	}
+	cur := it[m.cursor]
+	slots := m.detailSlots(it)
+	total = len(m.gridRows(cur, slots, m.width))
+	budget := detailsH
+	if _, tailing := m.liveSession(cur); tailing {
+		budget = detailsH - tailH
+	}
+	extra := min(len(m.detailSessions(cur)), budget)
+	return total, max(budget-extra-min(2, budget-extra), 0)
+}
+
+// scrollDetails moves the details pane's field grid by n pages (the rows it shows), within its bounds.
+func (m *Model) scrollDetails(n int) {
+	total, shown := m.detailRows()
+	m.detailsOff = min(max(m.detailsOff+n*max(shown, 1), 0), max(total-shown, 0))
 }
 
 // liveSession is the newest session of it that is still running, the one enter jumps into.
@@ -191,7 +302,7 @@ func (m *Model) liveSession(it item.Item) (session.Info, bool) {
 	return session.Info{}, false
 }
 
-// peekTarget is the name of the session the open preview shows the output of: the one under the cursor of the
+// peekTarget is the name of the session the open details pane shows the output of: the one under the cursor of the
 // sessions view, else the cursor item's live session; empty when there is none.
 func (m *Model) peekTarget() string {
 	if m.onSessionsTab() {
@@ -205,7 +316,7 @@ func (m *Model) peekTarget() string {
 	return ""
 }
 
-// tail is the last output lines of the session called name, as the lower half of an item's preview. They come from
+// tail is the last output lines of the session called name, as the lower half of an item's details pane. They come from
 // the last pollPeek of that session; a peek of another one shows nothing.
 func (m *Model) tail(name string) []string {
 	if m.peek.name != name {
@@ -221,7 +332,7 @@ func (m *Model) tail(name string) []string {
 	return lines
 }
 
-// sessPeekMsg carries the working directory and last output lines of the session called name, for the preview of
+// sessPeekMsg carries the working directory and last output lines of the session called name, for the details pane of
 // the sessions view and of an item's live session.
 type sessPeekMsg struct {
 	name string
@@ -230,10 +341,10 @@ type sessPeekMsg struct {
 	err  error
 }
 
-// pollPeek reads the working directory and last output lines of the session the preview shows (see peekTarget)
-// while the preview is open; nil otherwise.
+// pollPeek reads the working directory and last output lines of the session the details pane shows (see peekTarget)
+// while the details pane is open; nil otherwise.
 func (m *Model) pollPeek() tea.Cmd {
-	if m.sess == nil || m.peeking || !m.preview_ {
+	if m.sess == nil || m.peeking || !m.detailsOpen {
 		return nil
 	}
 	name := m.peekTarget()
@@ -243,7 +354,7 @@ func (m *Model) pollPeek() tea.Cmd {
 	m.peeking = true
 	mgr := m.sess
 	return func() tea.Msg {
-		dir, out, err := mgr.Peek(name, previewH)
+		dir, out, err := mgr.Peek(name, detailsH)
 		return sessPeekMsg{name, dir, out, err}
 	}
 }
@@ -257,16 +368,15 @@ func (m *Model) onPeek(msg sessPeekMsg) {
 	m.peek = msg
 }
 
-// sessionPreview is the preview of the session under the cursor of the sessions view: its name, action, state and
+// sessionDetails is the details pane of the session under the cursor of the sessions view: its name, action, state and
 // age, working directory, item (with title and url when a provider lists it), then as many of its last output lines
 // as fit. The directory and output come from the last pollPeek of that session.
-func (m *Model) sessionPreview() []string {
+func (m *Model) sessionDetails() []string {
 	rows := m.sessionRows()
 	if m.sessCursor >= len(rows) {
 		return nil
 	}
 	r := rows[m.sessCursor]
-	kv := func(k, v string) string { return " " + sDim.Render(fmt.Sprintf("%-12s", k)) + v }
 	b := m.badgeOf(r.info)
 	lines := []string{
 		kv("session", sText.Render(r.info.Name)),
@@ -288,7 +398,7 @@ func (m *Model) sessionPreview() []string {
 	if it, ok := m.itemOf(r.info.ItemKey); ok && it.URL != "" {
 		lines = append(lines, kv("url", sDim.Render(it.URL)))
 	}
-	out := peek.out[max(0, len(peek.out)-(previewH-len(lines))):]
+	out := peek.out[max(0, len(peek.out)-(detailsH-len(lines))):]
 	label := "output"
 	for _, l := range out {
 		lines = append(lines, kv(label, sText.Render(ansi.Strip(l))))
@@ -297,7 +407,7 @@ func (m *Model) sessionPreview() []string {
 	return lines
 }
 
-func (m *Model) previewSessions(it item.Item) []string {
+func (m *Model) detailSessions(it item.Item) []string {
 	var out []string
 	for _, s := range m.sessionsOf(it) {
 		b := m.badgeOf(s)
@@ -317,7 +427,7 @@ func (m *Model) previewSessions(it item.Item) []string {
 	return out
 }
 
-// summaryTarget is the session whose last Claude message the item preview shows: the newest of it, when it is
+// summaryTarget is the session whose last Claude message the details pane shows: the newest of it, when it is
 // waiting, asking or ended; a working or background one is mid-turn, so it has nothing to conclude yet.
 func (m *Model) summaryTarget(it item.Item) (session.Info, bool) {
 	ss := m.sessionsOf(it) // newest first
@@ -345,9 +455,9 @@ const summaryRetries = 3
 type summaryMsg struct{ name, key, text string }
 
 // pollSummary reads the last Claude message of the cursor item's summary session off the UI goroutine, once per
-// state change of that session; nil when the preview is closed, nothing is due or a read is in flight.
+// state change of that session; nil when the details pane is closed, nothing is due or a read is in flight.
 func (m *Model) pollSummary() tea.Cmd {
-	if !m.preview_ || m.summing || m.onSessionsTab() {
+	if !m.detailsOpen || m.summing || m.onSessionsTab() {
 		return nil
 	}
 	it := m.items()
@@ -395,7 +505,7 @@ func (m *Model) summaryOf(it item.Item) string {
 	return ""
 }
 
-// lastRun is the preview's last-run text for an item's newest history event: action, duration, tokens and outcome
+// lastRun is the details pane's last-run text for an item's newest history event: action, duration, tokens and outcome
 // joined by " · ", leaving out the parts the event lacks.
 // Tokens count input, cache writes and output; cache reads are left out.
 func lastRun(e history.Event) string {

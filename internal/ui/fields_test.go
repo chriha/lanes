@@ -15,7 +15,7 @@ import (
 	"github.com/chriha/lanes/internal/session"
 )
 
-func TestPreviewHidesIdentifier(t *testing.T) {
+func TestDetailsHidesIdentifier(t *testing.T) {
 	tests := []struct {
 		name   string
 		fields map[string]any
@@ -30,20 +30,20 @@ func TestPreviewHidesIdentifier(t *testing.T) {
 			m := newNotesModel(t)
 			m.data["p"] = []item.Item{{ID: "a", Fields: tt.fields}}
 			m.rebuild()
-			got := ansi.Strip(m.preview())
+			got := ansi.Strip(m.detailsPane())
 			for _, k := range []string{"iid ", "number ", "key "} {
 				if strings.Contains(got, k) {
-					t.Errorf("preview lists the identifier %q:\n%s", k, got)
+					t.Errorf("details pane lists the identifier %q:\n%s", k, got)
 				}
 			}
 			if _, ok := tt.fields["labels"]; ok && strings.Contains(got, "kind") {
-				t.Errorf("preview lists a non-preferred field:\n%s", got)
+				t.Errorf("details pane lists a non-preferred field:\n%s", got)
 			}
 		})
 	}
 }
 
-func TestPreviewShowsApprovers(t *testing.T) {
+func TestDetailsShowsApprovers(t *testing.T) {
 	m := newNotesModel(t)
 	// enough fields to fill the pane: approved_by must still make the cut
 	m.data["p"] = []item.Item{{ID: "a", Fields: map[string]any{
@@ -51,9 +51,9 @@ func TestPreviewShowsApprovers(t *testing.T) {
 		"approved_by": []string{"kim", "alex"}, "assignees": []string{"me"}, "ci": "passed", "open_threads": 2,
 	}}}
 	m.rebuild()
-	got := ansi.Strip(m.preview())
+	got := ansi.Strip(m.detailsPane())
 	if !strings.Contains(got, "approved_by kim, alex") {
-		t.Errorf("preview lacks the approvers:\n%s", got)
+		t.Errorf("details pane lacks the approvers:\n%s", got)
 	}
 }
 
@@ -158,7 +158,7 @@ func TestHelpFieldsWrap(t *testing.T) {
 	}
 }
 
-func TestPreviewShowsRelations(t *testing.T) {
+func TestDetailsShowsRelations(t *testing.T) {
 	tests := []struct {
 		name   string
 		fields map[string]any
@@ -185,22 +185,22 @@ func TestPreviewShowsRelations(t *testing.T) {
 			m := newNotesModel(t)
 			m.data["p"] = []item.Item{{ID: "a", Fields: tt.fields}}
 			m.rebuild()
-			got := ansi.Strip(m.preview())
+			got := ansi.Strip(m.detailsPane())
 			for _, w := range tt.want {
 				if !strings.Contains(got, w) {
-					t.Errorf("preview lacks %q:\n%s", w, got)
+					t.Errorf("details pane lacks %q:\n%s", w, got)
 				}
 			}
 			for _, a := range tt.absent {
 				if strings.Contains(got, a) {
-					t.Errorf("preview has %q:\n%s", a, got)
+					t.Errorf("details pane has %q:\n%s", a, got)
 				}
 			}
 		})
 	}
 }
 
-func TestPreviewKeepsSessionAndLastRunLines(t *testing.T) {
+func TestDetailsKeepsSessionAndLastRunLines(t *testing.T) {
 	full := map[string]any{
 		"number": 7, "branch": "feat/x", "labels": []string{"bug"}, "reviewers": []string{"r"}, "assignees": []string{"me"},
 		"blocked_by": []string{"#1"}, "blocking": []string{"#2"}, "related": []string{"#3"},
@@ -228,20 +228,20 @@ func TestPreviewKeepsSessionAndLastRunLines(t *testing.T) {
 			if tt.run {
 				history.Append(history.Event{Item: session.Key("a"), Action: "work", Event: "finished"})
 			}
-			got := ansi.Strip(m.preview())
+			got := ansi.Strip(m.detailsPane())
 			for _, w := range tt.want {
 				if !strings.Contains(got, w) {
-					t.Errorf("preview lacks %q:\n%s", w, got)
+					t.Errorf("details pane lacks %q:\n%s", w, got)
 				}
 			}
-			if n := strings.Count(got, "\n"); n != previewH {
-				t.Errorf("preview has %d rows, want %d:\n%s", n, previewH, got)
+			if n := strings.Count(got, "\n"); n != detailsH {
+				t.Errorf("details pane has %d rows, want %d:\n%s", n, detailsH, got)
 			}
 		})
 	}
 }
 
-func TestPreviewColorsLabels(t *testing.T) {
+func TestDetailsColorsLabels(t *testing.T) {
 	fg := func(hex string) lipgloss.Style { return lipgloss.NewStyle().Foreground(lipgloss.Color(hex)) }
 	sep := func() string { return sText.Render(", ") }
 	tests := []struct {
@@ -278,14 +278,14 @@ func TestPreviewColorsLabels(t *testing.T) {
 			m.data["p"] = []item.Item{{ID: "a", Fields: map[string]any{"number": 7, "labels": tt.labels}}}
 			m.rebuild()
 			want := " " + sDim.Render(fmt.Sprintf("%-12s", "labels")) + tt.want()
-			if got := m.preview(); !strings.Contains(got, want+"\n") {
-				t.Errorf("preview lacks the labels line %q:\n%q", want, got)
+			if got := m.detailsPane(); !strings.Contains(got, want+"\n") {
+				t.Errorf("details pane lacks the labels line %q:\n%q", want, got)
 			}
 		})
 	}
 }
 
-func TestPreviewLabelColorsFollowReload(t *testing.T) {
+func TestDetailsLabelColorsFollowReload(t *testing.T) {
 	m := newNotesModel(t)
 	trueColorTheme(t)
 	m.data["p"] = []item.Item{{ID: "a", Fields: map[string]any{"number": 7, "labels": []string{"bug"}}}}
@@ -303,7 +303,7 @@ func TestPreviewLabelColorsFollowReload(t *testing.T) {
 		cfg.Theme = config.Theme{Mode: "dark", Colors: config.Colors{Labels: tt.labels}}
 		m.applyConfig(&cfg)
 		var line string
-		for _, l := range strings.Split(m.preview(), "\n") {
+		for _, l := range strings.Split(m.detailsPane(), "\n") {
 			if strings.Contains(ansi.Strip(l), "labels") {
 				line = l
 			}
@@ -314,7 +314,7 @@ func TestPreviewLabelColorsFollowReload(t *testing.T) {
 	}
 }
 
-func TestPreviewTruncatesColoredLabels(t *testing.T) {
+func TestDetailsTruncatesColoredLabels(t *testing.T) {
 	m := newNotesModel(t)
 	trueColorTheme(t)
 	cfg := *m.cfg
@@ -327,22 +327,12 @@ func TestPreviewTruncatesColoredLabels(t *testing.T) {
 	m.data["p"] = []item.Item{{ID: "a", Fields: map[string]any{"number": 7, "labels": labels}}}
 	m.rebuild()
 	m.width = 40
-	for _, l := range strings.Split(m.preview(), "\n") {
+	for _, l := range strings.Split(m.detailsPane(), "\n") {
 		if w := ansi.StringWidth(l); w > m.width {
 			t.Errorf("line is %d wide, want at most %d: %q", w, m.width, l)
 		}
 		if s := ansi.Strip(l); strings.HasPrefix(s, " labels") && !strings.HasSuffix(s, "…") {
 			t.Errorf("long labels line is not truncated with …: %q", s)
-		}
-	}
-}
-
-func TestHelpDetailRowListsThreadKeys(t *testing.T) {
-	m := fieldsModel(t, 200)
-	help := ansi.Strip(strings.Join(m.helpLines(), "\n"))
-	for _, want := range []string{"n/N next/prev open thread", "o open in browser"} {
-		if !strings.Contains(help, want) {
-			t.Errorf("details help row lacks %q", want)
 		}
 	}
 }

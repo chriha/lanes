@@ -112,17 +112,17 @@ func TestNoteShowsInEveryView(t *testing.T) {
 	}
 }
 
-func TestNotePreviewShowsFullText(t *testing.T) {
+func TestNoteDetailsShowsFullText(t *testing.T) {
 	m := newNotesModel(t)
 	m.Update(noteEdited{id: "a", text: "waiting on backend\nre-review after Fri\n"})
-	got := ansi.Strip(m.preview())
+	got := ansi.Strip(m.detailsPane())
 	for _, want := range []string{"waiting on backend", "re-review after Fri"} {
 		if !strings.Contains(got, want) {
-			t.Errorf("preview lacks %q:\n%s", want, got)
+			t.Errorf("details pane lacks %q:\n%s", want, got)
 		}
 	}
 	if n := strings.Count(got, "waiting on backend"); n != 1 {
-		t.Errorf("note shown %d times in the preview:\n%s", n, got)
+		t.Errorf("note shown %d times in the details pane:\n%s", n, got)
 	}
 }
 
@@ -149,10 +149,10 @@ func TestProviderNoteFieldWins(t *testing.T) {
 	if !strings.Contains(rowOf(t, m, "a"), "✎") {
 		t.Errorf("row lacks ✎ for the user's note")
 	}
-	preview := ansi.Strip(m.preview())
+	details := ansi.Strip(m.detailsPane())
 	for _, want := range []string{"my note     mine", "note        from provider"} {
-		if !strings.Contains(preview, want) {
-			t.Errorf("preview lacks %q:\n%s", want, preview)
+		if !strings.Contains(details, want) {
+			t.Errorf("details pane lacks %q:\n%s", want, details)
 		}
 	}
 }

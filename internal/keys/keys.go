@@ -45,13 +45,14 @@ var Builtins = []Builtin{
 	{"item_shell", []string{"<leader>is"}, "shell"},
 	{"jump_pair", []string{"gp"}, "jump to pair"},
 	{"resume_claude", []string{"gr"}, "resume Claude session"},
-	{"item_details", []string{"<leader>id"}, "details"},
 	{"item_history", []string{"<leader>ih"}, "history"},
 	{"item_note", []string{"<leader>in"}, "note"},
 	{"snooze", []string{"<leader>iz"}, "snooze"},
 	{"next_asking", []string{"<leader>sn"}, "next session asking"},
 	{"agent_view", []string{"A"}, "agent view"},
-	{"toggle_preview", []string{"P"}, "preview"},
+	{"toggle_details", []string{"P"}, "details"},
+	{"details_down", []string{"<pgdown>"}, "scroll details down"},
+	{"details_up", []string{"<pgup>"}, "scroll details up"},
 	{"open_url", []string{"o"}, "open in browser"},
 	{"copy_id", []string{"y"}, "copy ID"},
 	{"copy_url", []string{"Y"}, "copy URL"},
@@ -61,9 +62,26 @@ var Builtins = []Builtin{
 	{"quit", []string{"q"}, "quit"},
 }
 
-// IsBuiltin says whether name is a built-in command.
+// aliases are the former names of built-in commands, still accepted in [keymap]: the preview pane became the
+// details pane, which also replaced the details screen.
+var aliases = map[string]string{
+	"toggle_preview": "toggle_details",
+	"preview_down":   "details_down",
+	"preview_up":     "details_up",
+	"item_details":   "toggle_details",
+}
+
+// Canonical is the current name of the built-in command name, which may be a former one (see aliases).
+func Canonical(name string) string {
+	if n, ok := aliases[name]; ok {
+		return n
+	}
+	return name
+}
+
+// IsBuiltin says whether name is a built-in command, by its current or a former name.
 func IsBuiltin(name string) bool {
-	_, ok := builtin(name)
+	_, ok := builtin(Canonical(name))
 	return ok
 }
 
@@ -204,7 +222,7 @@ func Build(user map[string]string, leader string, isAction func(string) bool) (*
 		case isAction(target):
 			m.bind[j] = &Binding{Seq: seq, Target: target, Action: true, User: true, Raw: raw}
 		case IsBuiltin(target):
-			m.bind[j] = &Binding{Seq: seq, Target: target, User: true, Raw: raw}
+			m.bind[j] = &Binding{Seq: seq, Target: Canonical(target), User: true, Raw: raw}
 		default:
 			return nil, &KeyError{Key: raw, Err: fmt.Errorf("unknown action or built-in %q", target), Unknown: target}
 		}

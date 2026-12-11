@@ -97,11 +97,12 @@ func TestProjectTemplateOverlayKeepsGlobal(t *testing.T) {
 // Every field of the schema is documented, so adding one without updating the template fails here.
 func TestProjectTemplateDocumentsEveryField(t *testing.T) {
 	tmpl := ProjectTemplate("", "")
+	former := map[string]bool{"Settings.Preview": true} // former names, still read but no longer documented
 	for _, s := range []any{Settings{}, Provider{}, View{}, Action{}, Theme{}, Colors{}} {
 		typ := reflect.TypeOf(s)
 		for i := 0; i < typ.NumField(); i++ {
 			tag, _, _ := strings.Cut(typ.Field(i).Tag.Get("toml"), ",")
-			if tag == "" || tag == "-" || typ.Field(i).Type.Kind() == reflect.Struct { // subtables: checked as sections below
+			if tag == "" || tag == "-" || typ.Field(i).Type.Kind() == reflect.Struct || former[typ.Name()+"."+typ.Field(i).Name] { // subtables: checked as sections below
 				continue
 			}
 			if !regexp.MustCompile(`(?m)^#? ?` + regexp.QuoteMeta(tag) + ` +=`).MatchString(tmpl) {

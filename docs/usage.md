@@ -73,7 +73,7 @@ no match  !15 WIP: new parser
 1 of 2 items match
 ```
 
-**Fields** are the item's own (`id`, `title`, `url`, `author`, `draft`), your [note](#preview-pane-and-item-history)
+**Fields** are the item's own (`id`, `title`, `url`, `author`, `draft`), your [note](#details-pane-and-item-history)
 (`note`, empty when there is none, e.g. `note != ""`), whether you [snoozed](#snoozing) it (`snoozed`), whether it changed since you last saw it
 (`unread`, see [Row badges](#row-badges)), where it sits in a stack of MRs/PRs (`base`, `stack_pos`, `stack_size`,
 `stacked_by`, see [Stacks](#stacks)) plus whatever the provider adds. The `fields` section at the
@@ -213,14 +213,14 @@ compile, is a config error. Groups are set in the config only (global or project
 | `gp`                | jump to the item's pair: a ticket's PR or a PR's ticket, in the first view that lists it (see [Row badges](#row-badges)) |
 | `gr`                | resume the item's newest finished Claude session (see [Resuming a Claude session](claude.md#resuming-a-claude-session)) |
 | `<leader>ih`        | show the item's history                            |
-| `<leader>id`        | item details: every field untruncated, description, pipeline, threads and comments (scroll with `j`/`k`, `ctrl-d`/`ctrl-u`, `g`/`G`; `J`/`K` move between threads, `n`/`N` jump to the next/previous open thread, `enter`/`space` fold the one under the cursor, `za`/`zA` fold/unfold all, `o` opens it in the browser, `Y` copies its URL; close with `q`/`esc`) |
 | `<leader>in`        | edit the item's note in `$VISUAL` / `$EDITOR` (save it empty to delete it) |
 | `u`                 | mark the item unread (all marked items, if any are marked); when all of them are unread: mark them read (see [Row badges](#row-badges)) |
 | `<leader>iz`        | [snooze](#snoozing) the item (all marked items, if any are marked); on a snoozed item: unsnooze it |
 | `<leader>sn`        | jump into the next session that is asking or waiting (any view) |
 | `S`                 | switch to the [sessions view](actions.md#sessions-jump-close-status) (the last tab): every session, also of items no longer listed |
 | `A`                 | [agent view](claude.md#agent-view) of the item's newest Claude session |
-| `P`                 | toggle the preview pane                            |
+| `P`                 | toggle the details pane                            |
+| `pgdown` / `pgup`   | scroll the details pane's fields a page down / up  |
 | `F`                 | edit the current view's filter                     |
 | `R`                 | refresh data now                                   |
 | `ctrl-r`            | reload the config now                              |
@@ -243,8 +243,8 @@ leader = "space"             # the key <leader> stands for: "space" (default) or
 [keymap]
 r = "review"                 # an action
 "<leader>rr" = "review"      # a sequence
-"<leader>d" = "item_details" # a built-in command on another key (it stays on <leader>id as well)
-"<leader>id" = ""            # unbind a sequence
+"<leader>d" = "item_note"    # a built-in command on another key (it stays on <leader>in as well)
+"<leader>in" = ""            # unbind a sequence
 "<c-o>" = "open_url"
 ```
 
@@ -259,10 +259,12 @@ r = "review"                 # an action
 - **Fixed keys**: `ctrl-c` quits, `1`-`9` switch views when not bound, and `s` starts entries in the queue view.
 - **Built-in names**: `down`, `up`, `top`, `bottom`, `half_down`, `half_up`, `next_view`, `prev_view`, `queue_view`,
   `sessions_view`, `mark`, `mark_all`, `toggle_unread`, `clear`, `search`, `command_line`, `edit_filter`, `jump`,
-  `close_sessions`, `interrupt_sessions`, `item_shell`, `jump_pair`, `resume_claude`, `item_details`,
-  `item_history`, `item_note`, `snooze`, `next_asking`, `agent_view`, `toggle_preview`, `open_url`, `copy_id`,
-  `copy_url`, `refresh`, `reload_config`, `help`, `quit`. An action cannot have one of these names.
-- The detail, help and agent screens keep their own keys.
+  `close_sessions`, `interrupt_sessions`, `item_shell`, `jump_pair`, `resume_claude`,
+  `item_history`, `item_note`, `snooze`, `next_asking`, `agent_view`, `toggle_details`, `details_down`, `details_up`, `open_url`, `copy_id`,
+  `copy_url`, `refresh`, `reload_config`, `help`, `quit`. An action cannot have one of these names. The former
+  names `toggle_preview`, `preview_down`, `preview_up` and `item_details` (the details screen, now the pane) still
+  work.
+- The help and agent screens keep their own keys.
 
 ### Jumping in after a tmux upgrade
 
@@ -334,7 +336,7 @@ is stale; see the [README](../README.md#updates)). It never asks for trust.
 
 Each row ends with small status badges: the item's own (from the provider) followed by up to three of its
 sessions. A blue `✎` after the name and any [markers](configuration.md#markers) (the author, or the assignees on tickets), or after the title when there is no name, is not a badge: it marks an
-item you left a [note](#preview-pane-and-item-history) on.
+item you left a [note](#details-pane-and-item-history) on.
 
 A **bold title** marks an unread item: it is new, or its title, draft state, badges or provider fields changed since
 you last saw it. The cursor resting on it for a second marks it read; `u` toggles it by hand. Filters see `unread`
@@ -382,21 +384,29 @@ The top left of the header shows the project: the name of the directory holding 
 
 The top right of the screen summarizes live sessions (`◐ 2  ? 1  ● 1`) and when the list was last refreshed.
 
-## Preview pane and item history
+## Details pane and item history
 
-`P` toggles a pane under the list with the selected item's title, URL, author, your note, the provider's fields
+`P` toggles the **details pane** under the list with the selected item's title, URL, author, your note, the provider's fields
 (branch, labels, reviewers, the users who approved an MR/PR under `approved_by`, CI, …), its sessions and its last
 run. The identifier (`iid`, `number` or `key`) is left out: the first line already shows the item's id.
-An MR/PR in a [stack](#stacks) gets its `base`, `stack_pos`, `stack_size` and `stacked_by` lines after the target
-branch; items in no stack get none.
-Tickets also get `blocked_by`, `blocking` and `related` lines after labels and assignees, listing the open ids
-followed by the closed ones dimmed with a `✓` (e.g. `blocked_by  #7, #9 ✓`); empty relations are skipped. Set `preview = true` under `[settings]` to start with
-it open.
+
+Each field has a fixed slot, the same for every item of the view, so it stays in place as you move the cursor: `author`,
+`note` when an item of the view has one, then the fields any item of the view has, in a fixed order. A field the
+selected item lacks, or has empty, leaves its slot blank. Your note takes one line, its lines joined by `⏎`. In a
+terminal at least 80 columns wide the slots fill two columns of half the pane's width, row by row (left, then
+right), each cut to its column; the title, URL, session and output lines keep the full width. The session lines
+and the output take the bottom of the pane and never move or hide a field: when the slots need more rows than
+are left, they scroll a page at a time (`pgdown` / `pgup`, built-ins `details_down` / `details_up`) with a scrollbar in the
+last column. The scroll stays as the cursor moves, so the next item shows the same rows.
+An MR/PR in a [stack](#stacks) has `base`, `stack_pos`, `stack_size` and `stacked_by` slots after the target
+branch, blank for items in no stack.
+Tickets also get `blocked_by`, `blocking` and `related` slots after labels and assignees, listing the open ids
+followed by the closed ones dimmed with a `✓` (e.g. `blocked_by  #7, #9 ✓`). Set `details = true` under
+`[settings]` to start with it open (the former name `preview` still works).
 
 When the selected item has a live session (the newest one, the one `enter` jumps into), the lower half of the pane
 tails its output: the last lines under an `output` label, refreshed every second while the pane is open (not while the
-terminal is unfocused), and the fields above shrink to the top half. Items without a live session, or whose sessions
-have finished, show the pane as before.
+terminal is unfocused). The fields keep their slots above it and scroll in the rows left.
 
 While the newest session of the selected item is waiting, asking or finished, a **summary** line shows the last thing
 Claude said in it, on one line cut to the pane's width (see [The last Claude message](claude.md#the-last-claude-message)).
@@ -411,20 +421,6 @@ when it ends, and count input, cache writes and output, not cache reads (they mo
 Parts the event lacks — a started action has no duration, a run or a non-Claude session no tokens, older history
 lines neither — are left out. The history stores every token count separately.
 
-`<leader>id` opens the item's **details** on a full screen, in stacked sections: a header with the id, title, URL, author
-and the pipeline (`ci`) and draft state, then **Fields** with your note and every remaining field untruncated, the
-CI jobs (`ci_jobs`) one per line, so a failed job stays readable when the preview has to cut it short. The values
-line up in one column after the longest key, and a long value wraps under its value column. For GitLab MRs, GitHub
-PRs and issues, Linear and a `command` provider with a [`detail`](providers.md#command) command, pressing `<leader>id` also
-fetches in the background, once per item version, the **Description**, the **Pipeline** (every job grouped by stage),
-the review **Threads** and the **Comments** (newest last); the fields show at once and the sections fill in.
-Scroll with `j`/`k`, `ctrl-d`/`ctrl-u`, `g`/`G`; `q` or `esc` returns to the list. Open threads start expanded,
-resolved ones collapsed to one line (`✓ resolved · file:line · author · n replies`): `J`/`K` move the thread cursor
-(`›`), `n`/`N` jump to the next/previous open thread and unfold it (they stop at the last/first one),
-`enter`/`space` fold or unfold the thread under it, `za` folds all, `zA` unfolds all. `o` opens the thread under
-the cursor in the browser (GitLab and GitHub threads); a thread without a URL (`command` provider), or no thread,
-opens the item's URL. `Y` copies that same URL instead. Folding is kept while lanes runs, also when the details are fetched again.
-
 `<leader>ih` shows the item's **history**: every action started on it, and how it ended (`finished`, `failed (exit n)`,
 `killed`). History is stored per project and survives restarts. The end event of a Claude session also shows what
 Claude said last, on one indented line under it (see [the last Claude message](claude.md#the-last-claude-message)).
@@ -432,9 +428,9 @@ Claude said last, on one indented line under it (see [the last Claude message](c
 `<leader>in` opens the item's **note** in `$VISUAL` / `$EDITOR` (as `:edit` does): keep your own context there, e.g.
 "waiting on backend". Saving stores it, saving an empty file deletes it, quitting the editor with an error (vim's
 `:cq`) leaves it unchanged; `:note <text>` sets a one-line note without the editor. A note belongs to the item, not
-to a view: every view that lists the item shows `✎` on its row, and the preview shows the full text. Filters and
+to a view: every view that lists the item shows `✎` on its row, and the details pane shows it on one line. Filters and
 action templates see it as `note` (`note != ""`, `{{.note}}`); a provider field called `note` takes precedence
-(the preview then labels yours `my note`).
+(the details pane then labels yours `my note`).
 Notes are stored per project and kept when the item leaves the list. A corrupt notes file is reported in the
 footer and left alone until you save a note, which moves it to `notes.json.bak`.
 

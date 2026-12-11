@@ -41,7 +41,6 @@ const (
 	modeConfirm
 	modeHistory
 	modeAgents
-	modeDetail
 	modeChangelog
 )
 
@@ -151,7 +150,7 @@ type Model struct {
 	polling      bool
 	lastPoll     time.Time             // when the last session poll started, for the idle interval
 	lastSlow     time.Time             // when the usage reads and the config stat last ran, for the blurred interval
-	peek         sessPeekMsg           // working directory and last output lines of a session, for the sessions view preview
+	peek         sessPeekMsg           // working directory and last output lines of a session, for the sessions view details pane
 	peeking      bool                  // a pollPeek is in flight
 	summaries    map[string]summaryMsg // the last Claude message read per session name, see pollSummary
 	summaryTries map[string]int        // reads per summaryKey, to bound the retries of an empty one
@@ -159,10 +158,9 @@ type Model struct {
 	confirm      *confirmState
 	histTitle    string
 	hist         []string
-	helpOff      int       // scroll offset of the help and detail screens
-	detail       item.Item // the item the detail screen shows
-	sessCursor   int       // cursor of the sessions view, into its visible rows
-	lastAttn     string    // session the n key jumped to last
+	helpOff      int    // scroll offset of the help screens
+	sessCursor   int    // cursor of the sessions view, into its visible rows
+	lastAttn     string // session the n key jumped to last
 	// sessMarks holds the marked sessions of the sessions view by name, with their creation time so a mark never
 	// moves to a session restarted under the same name
 	sessMarks map[string]time.Time
@@ -185,7 +183,8 @@ type Model struct {
 	dwellGen int
 	// showSnoozed lists snoozed items too (:snoozed)
 	showSnoozed bool
-	preview_    bool
+	detailsOpen bool
+	detailsOff  int        // first row of the details pane's field grid shown (see scrollDetails)
 	usage       usageMsg   // Claude usage from [settings] claude_dir, shown at the left of the footer
 	usage5h     usage5hMsg // the account's 5h usage from the same file, for the agent view
 	// originForge detects the forge for a new .lanes.toml (:edit project); nil = provider.OriginForge
@@ -204,19 +203,6 @@ type Model struct {
 
 	// reloadGen counts the started config reloads; a reloadedMsg of an older one is dropped
 	reloadGen int
-
-	// details caches the fetched details by detailKey, in memory only; an entry is reused while its item's
-	// fingerprint is unchanged
-	details map[string]*detailEntry
-	// detailKey is the details key of the item the detail screen shows, "" when its provider fetches none
-	detailKey string
-	// thread is the thread cursor of the detail screen, an index into the shown detail's threads
-	thread int
-	// folded holds the threads folded (true) or unfolded by hand, by foldKey, in memory only; the others are
-	// folded when resolved
-	folded map[string]bool
-	// pendingZ is set after z on the detail screen, for za/zA
-	pendingZ bool
 
 	width, height int
 
@@ -237,7 +223,7 @@ func New(cfg *config.Config, opts ...Option) *Model {
 		sessMarks:    map[string]time.Time{},
 		search:       textinput.New(),
 		cmdline:      textinput.New(),
-		preview_:     cfg.Settings.Preview,
+		detailsOpen:  cfg.Settings.Details,
 		title:        projectLabel(os.Getwd),
 	}
 	m.search.Prompt, m.cmdline.Prompt = "/", ":"
@@ -655,7 +641,7 @@ func (m *Model) slowPollDue(now time.Time) bool {
 	return !m.blurred || now.Sub(m.lastSlow) >= blurredPoll-sessPollFast/2
 }
 
-// peekDue says whether the tick should poll the session preview: nobody sees it while the terminal is unfocused.
+// peekDue says whether the tick should poll the session details pane: nobody sees it while the terminal is unfocused.
 func (m *Model) peekDue() bool { return !m.blurred }
 
 // tickSessions is the tick's session poll, skipped while the idle interval has not elapsed.
@@ -888,8 +874,6 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.say(lvErr, "attach: "+msg.err.Error())
 		}
 		return m, m.pollSessions()
-	case detailMsg:
-		m.onDetail(msg)
 	case tea.KeyMsg:
 		return m.keyIn(msg)
 	default:
@@ -1208,8 +1192,6 @@ func (m *Model) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.keyConfirm(k)
 	case modeHelp, modeChangelog:
 		return m.keyHelp(k)
-	case modeDetail:
-		return m.keyDetail(k)
 	case modeHistory:
 		m.mode = modeNormal
 		return m, nil
@@ -1386,8 +1368,6 @@ func (m *Model) command(name string) (tea.Model, tea.Cmd) {
 		}
 	case "item_history":
 		m.showHistory()
-	case "item_details":
-		return m, m.showDetail()
 	case "snooze":
 		if m.toggleSnooze() {
 			m.mode = modeCommand
@@ -1418,8 +1398,12 @@ func (m *Model) command(name string) (tea.Model, tea.Cmd) {
 		}
 		m.lastAttn = name
 		return m, m.jumpTo(name)
-	case "toggle_preview":
-		m.preview_ = !m.preview_
+	case "toggle_details":
+		m.detailsOpen = !m.detailsOpen
+	case "details_down":
+		m.scrollDetails(1)
+	case "details_up":
+		m.scrollDetails(-1)
 	case "edit_filter":
 		m.mode = modeCommand
 		m.cmdline.SetValue("filter " + m.views[m.cur].cfg.Filter)
@@ -1481,8 +1465,8 @@ func (m *Model) keyCommand(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 func (m *Model) listHeight() int {
 	h := m.height - 3 - len(m.footerLines()) // header, rule, rule, footer
-	if m.preview_ {
-		h -= previewH + 1
+	if m.detailsOpen {
+		h -= detailsH + 1
 	}
 	if h < 1 {
 		return 1
@@ -1499,8 +1483,6 @@ func (m *Model) View() string {
 		return m.scrollView(m.helpLines)
 	case modeChangelog:
 		return m.scrollView(m.changelogLines)
-	case modeDetail:
-		return m.scrollView(m.detailLines)
 	case modeHistory:
 		return m.historyView()
 	case modeAgents:
@@ -1517,8 +1499,8 @@ func (m *Model) View() string {
 		b.WriteString(m.list())
 	}
 	b.WriteString(sRule.Render(strings.Repeat("─", m.width)) + "\n")
-	if m.preview_ {
-		b.WriteString(m.preview())
+	if m.detailsOpen {
+		b.WriteString(m.detailsPane())
 		b.WriteString(sRule.Render(strings.Repeat("─", m.width)) + "\n")
 	}
 	b.WriteString(m.footer())
@@ -1913,7 +1895,7 @@ func (m *Model) footerLines() []string {
 		}
 		left += sDim.Render(sep + fmt.Sprintf(seg.format, seg.n))
 	}
-	hint := m.hint("down", "move", "next_view", "view", "mark", "mark", "jump", "jump", "close_sessions", "close", "toggle_preview", "preview", "help", "help")
+	hint := m.hint("down", "move", "next_view", "view", "mark", "mark", "jump", "jump", "close_sessions", "close", "toggle_details", "details", "help", "help")
 	if m.onQueue() {
 		hint = m.hint("down", "move", "mark", "mark", "", "s start now", "close_sessions", "drop", "help", "help")
 	}
@@ -2095,14 +2077,14 @@ func (m *Model) helpLines() []string {
 		{cmds: []string{"jump_pair"}, text: "jump to the cursor item's pair: a ticket's PR, a PR's ticket"},
 		{cmds: []string{"resume_claude"}, text: "resume the cursor item's newest finished Claude session (actions with resume)"},
 		{cmds: []string{"item_history"}, text: "item history"},
-		{cmds: []string{"item_details"}, text: "item details: fields, description, pipeline, threads, comments (j/k scroll, J/K thread, n/N next/prev open thread, enter/space fold it, za/zA fold/unfold all, o open in browser, Y copy its URL, q close)"},
 		{cmds: []string{"item_note"}, text: "edit the item's note in $EDITOR (save empty to delete)"},
 		{cmds: []string{"toggle_unread"}, text: "mark item(s) unread; when all of them are unread: read"},
 		{cmds: []string{"snooze"}, text: "snooze item(s): 2h, 3d, mon, 2026-11-03, empty = until it changes; on a snoozed one: unsnooze"},
 		{cmds: []string{"next_asking"}, text: "jump into the next session that is asking or waiting"},
 		{cmds: []string{"agent_view"}, text: "agent view of the item's newest Claude session: agents, tools, context (esc / q / A back)"},
-		{cmds: []string{"sessions_view"}, text: "sessions tab (last): every session, also of items no longer listed (jump, agent view, close / interrupt marked or cursor, mark, search, preview; item keys do nothing)"},
-		{cmds: []string{"toggle_preview"}, text: "toggle preview pane"},
+		{cmds: []string{"sessions_view"}, text: "sessions tab (last): every session, also of items no longer listed (jump, agent view, close / interrupt marked or cursor, mark, search, details pane; item keys do nothing)"},
+		{cmds: []string{"toggle_details"}, text: "toggle the details pane"},
+		{cmds: []string{"details_down", "details_up"}, text: "scroll the details pane's fields a page down / up (the scroll stays as the cursor moves)"},
 		{cmds: []string{"open_url"}, text: "open item in browser"},
 		{cmds: []string{"copy_id"}, text: "copy the ID of the cursor item / marked items to the clipboard"},
 		{cmds: []string{"copy_url"}, text: "copy the URL of the cursor item / marked items to the clipboard"},
@@ -2174,7 +2156,7 @@ func (m *Model) helpLines() []string {
 	for i, bi := range keys.Builtins {
 		names[i] = bi.Name
 	}
-	b.WriteString("\n" + m.dimRow("built-in names", "[keymap] binds keys to these, \"<leader>d\" = \"item_details\": "+strings.Join(names, " ")))
+	b.WriteString("\n" + m.dimRow("built-in names", "[keymap] binds keys to these, \"<leader>d\" = \"item_note\": "+strings.Join(names, " ")))
 	b.WriteString(m.dimRow("global config", config.Path()))
 	if pp := config.ProjectPath(); pp != "" {
 		b.WriteString(m.dimRow("project config", pp))
@@ -2186,10 +2168,10 @@ func (m *Model) helpLines() []string {
 	return strings.Split(strings.TrimRight(b.String(), "\n"), "\n")
 }
 
-// scrollH is the height of the scrolling part of the help and detail screens: all but the footer line.
+// scrollH is the height of the scrolling part of the help screens: all but the footer line.
 func (m *Model) scrollH() int { return max(m.height-1, 3) }
 
-// scrollLines are the lines of the help or detail screen, built for the width left of the scrollbar when they
+// scrollLines are the lines of the help screen, built for the width left of the scrollbar when they
 // overflow the screen (bar reports it) and for the full width when they fit.
 func (m *Model) scrollLines(gen func() []string) (lines []string, bar bool) {
 	lines = gen()
@@ -2201,7 +2183,7 @@ func (m *Model) scrollLines(gen func() []string) (lines []string, bar bool) {
 	return gen(), true
 }
 
-// scrollView renders the lines gen builds as a full screen scrolled by helpOff (the help and detail screens), with
+// scrollView renders the lines gen builds as a full screen scrolled by helpOff (the help screens), with
 // a scrollbar in the last column while they overflow.
 func (m *Model) scrollView(gen func() []string) string {
 	lines, bar := m.scrollLines(gen)

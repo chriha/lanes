@@ -48,12 +48,18 @@ Dedupe key for harvest issues: first line of the body `Key: <key>`.
 | edit-pr-base | `gh pr edit <n> --base <base>` |
 | pr-template | `.github/pull_request_template.md` (or `.github/PULL_REQUEST_TEMPLATE.md`) if present |
 | comment-pr (general) | `gh pr comment <n> --body …` |
-| comment-pr (inline) | `gh api repos/{owner}/{repo}/pulls/<n>/comments -f body='…' -f commit_id=<headRefOid> -f path=<file> -F line=<line> -f side=RIGHT` |
+| comment-pr (inline) | `harness-inline-note`, or by hand: `gh api repos/{owner}/{repo}/pulls/<n>/comments -f body='…' -f commit_id=<headRefOid> -f path=<file> -F line=<line> -f side=RIGHT` |
 | review-threads | `gh api graphql` (`reviewThreads` with `isResolved`, `comments`) |
 | reply-to-comment | `gh api repos/{owner}/{repo}/pulls/<n>/comments/<id>/replies -f body=…` |
 | resolve-thread | `gh api graphql -f query='mutation{resolveReviewThread(input:{threadId:"<id>"}){thread{id}}}'` |
 | merged / closed state | `gh pr list --head <branch> --state all --json state` → `MERGED` / `CLOSED` |
 | pr-mine-open | `gh pr list --author @me --state open …` |
+| pr-label | `gh pr edit <n> --add-label <l>` / `--remove-label <l>` (create the label once with `gh label create`) |
+| pr-ci-status | `gh pr view <n> --json statusCheckRollup,headRefOid` → every check `COMPLETED`; any `FAILURE`/`ERROR`/`TIMED_OUT` = failed; none = not run |
+| pr-notes (all) | `gh pr view <n> --json comments,reviews` and `gh api repos/{owner}/{repo}/pulls/<n>/comments --paginate` |
+| current-user | `gh api user --jq .login` |
+| codeowners | `.github/CODEOWNERS`, else `CODEOWNERS`, else `docs/CODEOWNERS` |
+| inline note with marker | `harness-inline-note <n> <file> <new_line> <body\|->` |
 
 Rules: PRs are always **draft** when agents open them; nobody runs `gh pr ready`, `gh pr merge` or approves.
 Pushes need the sandbox off.

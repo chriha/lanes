@@ -56,3 +56,9 @@ Before every commit — none of:
 - Change dependencies without approval.
 - Add `//nolint`, skip tests, or loosen a check to get green.
 - Run `gofmt` over the whole tree in a feature diff — format only the files you changed.
+
+## Review triggers
+<!-- project-specific "a human must review this PR" cases for /harness:triage-prs, one per line (paths in CODEOWNERS count already) -->
+
+## Models
+implementer_model: sonnet    <!-- sonnet (default) | opus: run the whole implementer session on opus -->

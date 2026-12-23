@@ -59,6 +59,3 @@ Before every commit — none of:
 
 ## Review triggers
 <!-- project-specific "a human must review this PR" cases for /harness:triage-prs, one per line (paths in CODEOWNERS count already) -->
-
-## Models
-implementer_model: sonnet    <!-- sonnet (default) | opus: run the whole implementer session on opus -->

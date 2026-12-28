@@ -87,6 +87,19 @@ func TestHeaderScrollsTheViewTabs(t *testing.T) {
 	}
 }
 
+func TestHeaderRedrawKeepsTheTabsInPlace(t *testing.T) {
+	for width := 30; width <= 130; width++ {
+		m := tabsModel(width)
+		for i := range 2 * len(m.views) { // to the last tab and back
+			m.cur = min(i, 2*len(m.views)-1-i)
+			first := m.header()
+			if again := m.header(); again != first {
+				t.Errorf("width %d, tab %s: %q became %q", width, m.views[m.cur].cfg.Name, ansi.Strip(first), ansi.Strip(again))
+			}
+		}
+	}
+}
+
 func TestHeaderOnAPhoneShowsTabsBeforeTheStatus(t *testing.T) {
 	m := tabsModel(45)
 	m.newer = "v9.9.9" // part of the right side

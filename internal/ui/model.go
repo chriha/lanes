@@ -1597,10 +1597,13 @@ func (m *Model) header() string {
 			cur = -1
 		}
 		room := m.width - lipgloss.Width(title) - lipgloss.Width(fixed)
-		mid, ok := scrollTabs(scroll, cur, room-lipgloss.Width(right)-2, &m.tabOff)
+		off := m.tabOff // a try that is dropped must not move the tabs
+		mid, ok := scrollTabs(scroll, cur, room-lipgloss.Width(right)-2, &off)
 		if narrow || !ok {
-			mid, _ = scrollTabs(scroll, cur, room, &m.tabOff)
+			off = m.tabOff
+			mid, _ = scrollTabs(scroll, cur, room, &off)
 		}
+		m.tabOff = off
 		if narrow && mid != joinTabs(tabs) {
 			right = ""
 		}

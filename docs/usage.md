@@ -20,6 +20,10 @@ edited inside the app shows a `*` in the tab bar. The names `queue` and `session
 [queue view](actions.md#running-on-many-items) and [sessions view](actions.md#sessions-jump-close-status): a view with either name fails
 the config load.
 
+When the terminal is too narrow for every tab, the view tabs scroll so that the current one stays visible, between
+the project name and the built-in tabs. `‹4` and `6›` count the views hidden on each side, in yellow when one of them
+has items that need attention. On a very narrow terminal, such as a phone, the built-in tabs scroll along.
+
 To group tabs, set `divider = true` on a view: a dim `¦` is drawn before its tab. A divider is not a view, so
 `h`/`l`, `1`–`9` and `:view` skip it and the numbering is unchanged. The built-in tabs come last, the
 [queue tab](actions.md#running-on-many-items) and then the [sessions tab](actions.md#sessions-jump-close-status), set apart from the

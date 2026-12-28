@@ -118,6 +118,7 @@ type Model struct {
 	cur    int
 	cursor int
 	offset int
+	tabOff int // first view tab shown when the header is too narrow for all
 	marks  map[string]bool
 
 	mode     mode
@@ -1527,12 +1528,14 @@ func (m *Model) attention(items []item.Item) (n int) {
 }
 
 func (m *Model) header() string {
-	var tabs []string
+	var tabs []tab
+	views := 0 // the tabs before the built-in ones
 	for i, v := range m.views {
-		// the built-in tabs are set apart from the views as one group: no divider between two of them
-		if i > 0 && (v.cfg.Divider || v.builtin() && !m.views[i-1].builtin()) {
-			tabs = append(tabs, sDim.Render("¦"))
+		if !v.builtin() {
+			views = i + 1
 		}
+		// the built-in tabs are set apart from the views as one group: no divider between two of them
+		divider := i > 0 && (v.cfg.Divider || v.builtin() && !m.views[i-1].builtin())
 		name := v.cfg.Name
 		if v.edited {
 			name += "*"
@@ -1561,12 +1564,14 @@ func (m *Model) header() string {
 			if i == m.cur {
 				cs = selectStyle(cs, false)
 			}
-			tabs = append(tabs, st.PaddingRight(0).Render(label+" ")+cs.Render(fmt.Sprint(n))+st.PaddingLeft(0).Render(""))
+			text := st.PaddingRight(0).Render(label+" ") + cs.Render(fmt.Sprint(n)) + st.PaddingLeft(0).Render("")
+			tabs = append(tabs, tab{text, divider, true})
 			continue
 		}
-		tabs = append(tabs, st.Render(label))
+		tabs = append(tabs, tab{st.Render(label), divider, false})
 	}
-	left := sTitle.Render(" "+m.title) + "  " + strings.Join(tabs, "")
+	title := sTitle.Render(" "+m.title) + "  "
+	left := title + joinTabs(tabs)
 	now := time.Now()
 	right := m.remoteBadge() + m.sessionSummary() + m.updateBadge() + strings.Join(m.providerStatuses(now), sDim.Render("  "))
 	gap := m.width - lipgloss.Width(left) - lipgloss.Width(right) - 1
@@ -1576,9 +1581,36 @@ func (m *Model) header() string {
 		if !m.views[m.cur].builtin() {
 			right += m.styledStatus(m.views[m.cur].cfg.Provider, now)
 		}
-		gap = max(m.width-lipgloss.Width(left)-lipgloss.Width(right)-1, 1)
+		gap = m.width - lipgloss.Width(left) - lipgloss.Width(right) - 1
 	}
-	return left + strings.Repeat(" ", gap) + right
+	if gap < 1 && views > 0 {
+		// still too narrow: the view tabs scroll between the title and the built-in tabs. Where those would take over a
+		// third of the width (a phone), all tabs scroll and the right side makes room for them.
+		cur, scroll, fixed := m.cur, tabs[:views], ""
+		if views < len(tabs) {
+			fixed = sDim.Render("¦") + joinTabs(tabs[views:])
+		}
+		narrow := lipgloss.Width(fixed) > m.width/3
+		if narrow {
+			scroll, fixed = tabs, ""
+		} else if cur >= views {
+			cur = -1
+		}
+		room := m.width - lipgloss.Width(title) - lipgloss.Width(fixed)
+		off := m.tabOff // a try that is dropped must not move the tabs
+		mid, ok := scrollTabs(scroll, cur, room-lipgloss.Width(right)-2, &off)
+		if narrow || !ok {
+			off = m.tabOff
+			mid, _ = scrollTabs(scroll, cur, room, &off)
+		}
+		m.tabOff = off
+		if narrow && mid != joinTabs(tabs) {
+			right = ""
+		}
+		left = title + mid + fixed
+		gap = m.width - lipgloss.Width(left) - lipgloss.Width(right) - 1
+	}
+	return left + strings.Repeat(" ", max(gap, 1)) + right
 }
 
 func (m *Model) pollUsage() tea.Cmd {
